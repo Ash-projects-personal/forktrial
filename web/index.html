@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ForkTrial — evidence-first fork judging</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; color: #111; }
+  h1 { font-size: 1.6rem; } h2 { font-size: 1.2rem; margin-top: 2rem; }
+  .card { border: 1px solid #ccc; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+  .pick { border-color: #1a7f37; } .abstain { border-color: #9a6700; }
+  .badge { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.85rem; }
+  .badge.pick { background: #dafbe1; } .badge.abstain { background: #fff8c5; }
+  table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid #ddd; padding: 0.4rem 0.6rem; text-align: left; }
+  pre { background: #f6f8fa; padding: 0.8rem; overflow-x: auto; font-size: 0.85rem; }
+  .muted { color: #57606a; } .num { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>ForkTrial</h1>
+<p>When coding agents disagree, let the tests pick the winner. A planner splits
+a real GitHub issue into three fix strategies, three fork agents each write a
+patch, and a deterministic judge scores every fork on executed probe evidence
+— failing tests, regression sample, live-probe check, diff scope — and picks
+the winner, or abstains when no fork earns it. The judge never reads patch text.</p>
+<p class="muted">Pilot data: SWE-bench Verified, all 8 <code>psf/requests</code> tasks.
+Model: qwen/qwen3-32b via OpenRouter. Every number below comes from a recorded run.</p>
+<div id="summary"><p>Loading recorded runs…</p></div>
+<div id="runs"></div>
+<script>
+async function main() {
+  const res = await fetch('/api/runs');
+  const data = await res.json();
+  const s = data.summary;
+  const sumEl = document.getElementById('summary');
+  if (!s) { sumEl.innerHTML = '<p>' + (data.note || 'No pilot results yet.') + '</p>'; return; }
+  sumEl.innerHTML = '<h2>Pilot summary (' + s.n_tasks + ' tasks)</h2>' +
+    '<table><tr><th>Metric</th><th>Value</th></tr>' +
+    '<tr><td>Judge pick accuracy</td><td class="num">' + fmt(s.judge_pick_accuracy) + '</td></tr>' +
+    '<tr><td>Abstention correctness</td><td class="num">' + fmt(s.abstention_correctness) + '</td></tr>' +
+    '<tr><td>Resolve rate — ForkTrial</td><td class="num">' + pct(s.resolve_rate_forktrial) + '</td></tr>' +
+    '<tr><td>Resolve rate — first-fork baseline</td><td class="num">' + pct(s.resolve_rate_first_fork_baseline) + '</td></tr>' +
+    '<tr><td>Resolve rate — random-pick baseline</td><td class="num">' + pct(s.resolve_rate_random_pick_baseline) + '</td></tr>' +
+    '<tr><td>Oracle ceiling (any fork passes)</td><td class="num">' + pct(s.oracle_ceiling) + '</td></tr>' +
+    '<tr><td>Regressions among picks</td><td class="num">' + s.regressions_among_picks + '</td></tr>' +
+    '<tr><td>Total model spend</td><td class="num">$' + s.total_cost_usd.toFixed(4) + '</td></tr>' +
+    '<tr><td>Mean wall time / task</td><td class="num">' + s.mean_wall_time_s + 's</td></tr></table>';
+  const runsEl = document.getElementById('runs');
+  runsEl.innerHTML = '<h2>Per-task runs</h2>' + data.records.map(r => {
+    const v = r.verdict;
+    const cls = v.decision === 'pick' ? 'pick' : 'abstain';
+    const forks = r.forks.map((f, i) => {
+      const e = f.evidence;
+      const p1 = e.p1 || {};
+      return '<tr><td>Fork ' + i + '</td><td>' + esc((f.strategy || '').slice(0, 120)) + '</td>' +
+        '<td class="num">' + (e.score ?? '—') + '</td>' +
+        '<td class="num">' + (p1.passed ? p1.passed.length : 0) + '/' + ((p1.passed || []).length + (p1.failed || []).length) + ' FAIL_TO_PASS</td>' +
+        '<td>' + (e.apply_error ? 'apply failed' : (e.p2 && e.p2.failed && e.p2.failed.length ? 'regression' : 'clean')) + '</td></tr>';
+    }).join('');
+    return '<div class="card ' + cls + '"><h3>' + r.instance_id + ' ' +
+      '<span class="badge ' + cls + '">' + v.decision + (v.picked_fork !== null && v.picked_fork !== undefined ? ' → fork ' + v.picked_fork : '') + '</span></h3>' +
+      '<p class="muted">' + esc(v.reason) + ' · cost $' + r.total_cost_usd.toFixed(4) + ' · ' + r.wall_time_s + 's · P3 live probe: ' + (r.p3_live_check && r.p3_live_check.live ? 'yes' : 'no') + '</p>' +
+      '<table><tr><th>Fork</th><th>Strategy</th><th>Score</th><th>Failing tests</th><th>Regression</th></tr>' + forks + '</table></div>';
+  }).join('');
+}
+function fmt(x) { return (x === null || x === undefined) ? 'n/a (no passing fork in pilot)' : (x * 100).toFixed(0) + '%'; }
+function pct(x) { return (x * 100).toFixed(1) + '%'; }
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+main();
+</script>
+</body>
+</html>

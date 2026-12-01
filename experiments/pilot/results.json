@@ -1,0 +1,1624 @@
+{
+  "records": [
+    {
+      "instance_id": "psf__requests-1142",
+      "repo": "psf/requests",
+      "base_commit": "22623bd8c265b78b161542663ee980738441c307",
+      "spend": [
+        {
+          "agent": "planner",
+          "prompt_tokens": 168,
+          "completion_tokens": 585,
+          "cost_usd": 0.00025752,
+          "model": "qwen/qwen3-32b"
+        },
+        {
+          "agent": "fork-0",
+          "prompt_tokens": 12603,
+          "completion_tokens": 493,
+          "cost_usd": 0.00359606,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-1",
+          "prompt_tokens": 12523,
+          "completion_tokens": 305,
+          "cost_usd": 0.00339746,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-2",
+          "prompt_tokens": 12450,
+          "completion_tokens": 597,
+          "cost_usd": 0.0070533,
+          "model": "deepseek/deepseek-chat-v3.1"
+        }
+      ],
+      "fail_to_pass": [
+        "test_requests.py::RequestsTestCase::test_no_content_length"
+      ],
+      "pass_to_pass_sample": [
+        "test_requests.py::RequestsTestCase::test_basic_building",
+        "test_requests.py::RequestsTestCase::test_entry_points",
+        "test_requests.py::RequestsTestCase::test_invalid_url",
+        "test_requests.py::RequestsTestCase::test_params_are_added_before_fragment",
+        "test_requests.py::RequestsTestCase::test_path_is_not_double_encoded"
+      ],
+      "strategies": [
+        "**Method-specificpecific Header Filtering**: Modify the headerrequests.get` implementation to explicitly exclude the `content-length' header when the HTTP method is GET. This lever leverages the HTTP that GET requests are not include a body ( and removing header is unnecessary and potentially harmful. By addingcoding this rule, the library adher adding the header for all GET cases, aligning with HTTP standards and preventing server-side errors like Amazon 503 reported provided2. **User-Defined Header Controlpression**: Introduce a new optional parameter (e.g., `skip_content_length`) to ` `get.get` function, When set to `True`, this flag would prevent automatic 'content-length' header generation. This approach prioritizes user control, allowing developers to opt out of the header when edge scenarios while retaining the default behavior for cases where it\u2019s needed.e.g., non-standard server requests with bodies).",
+        "**Body-Existence Check**: Ref the logic generation logic to only add 'content-length' if a request body is explicitly provided. Since GET requests typically lack bodies body, this change would prevent the header from being added unless the user intentionally includes one (e.g., via `data` or `json` parameters). This addresses addresses both root cause by tying header inclusion to the content presence, reducinging to HTTP/1.1 specifications while maintaining rare cases. GET requests do bodies.",
+        "Fallback strategy 3: fix the root cause directly at the site named in the bug report, with a minimal change."
+      ],
+      "p3_live_check": {
+        "live": true,
+        "passed": [],
+        "failed": [
+          "test_requests.py::RequestsTestCase::test_no_content_length"
+        ],
+        "elapsed_s": 1.3,
+        "exit_code": 1
+      },
+      "forks": [
+        {
+          "strategy": "**Method-specificpecific Header Filtering**: Modify the headerrequests.get` implementation to explicitly exclude the `content-length' header when the HTTP method is GET. This lever leverages the HTTP that GET requests are not include a body ( and removing header is unnecessary and potentially harmful. By addingcoding this rule, the library adher adding the header for all GET cases, aligning with HTTP standards and preventing server-side errors like Amazon 503 reported provided2. **User-Defined Header Controlpression**: Introduce a new optional parameter (e.g., `skip_content_length`) to ` `get.get` function, When set to `True`, this flag would prevent automatic 'content-length' header generation. This approach prioritizes user control, allowing developers to opt out of the header when edge scenarios while retaining the default behavior for cases where it\u2019s needed.e.g., non-standard server requests with bodies).",
+          "edits": [
+            {
+              "file": "requests/models.py",
+              "original": "    def prepare_content_length(self, body):\n        self.headers['Content-Length'] = '0'\n        if hasattr(body, 'seek') and hasattr(body, 'tell'):\n            body.seek(0, 2)\n            self.headers['Content-Length'] = str(body.tell())\n            body.seek(0, 0)\n        elif body is not None:\n            self.headers['Content-Length'] = str(len(body))\n",
+              "replacement": "    def prepare_content_length(self, body):\n        # Don't set Content-Length for GET requests as they shouldn't have a body\n        if self.method == 'GET':\n            return\n            \n        self.headers['Content-Length'] = '0'\n        if hasattr(body, 'seek') and hasattr(body, 'tell'):\n            body.seek(0, 2)\n            self.headers['Content-Length'] = str(body.tell())\n            body.seek(0, 0)\n        elif body is not None:\n            self.headers['Content-Length'] = str(len(body))\n"
+            },
+            {
+              "file": "requests/models.py",
+              "original": "        if is_stream:\n            body = data\n\n            if files:\n                raise NotImplementedError('Streamed bodies and files are mutually exclusive.')\n\n            if length:\n                self.headers['Content-Length'] = length\n            else:\n                self.headers['Transfer-Encoding'] = 'chunked'\n",
+              "replacement": "        if is_stream:\n            body = data\n\n            if files:\n                raise NotImplementedError('Streamed bodies and files are mutually exclusive.')\n\n            # Don't set Content-Length for GET requests as they shouldn't have a body\n            if length and self.method != 'GET':\n                self.headers['Content-Length'] = length\n            elif self.method != 'GET':\n                self.headers['Transfer-Encoding'] = 'chunked'\n"
+            },
+            {
+              "file": "requests/adapters.py",
+              "original": "        chunked = not (request.body is None or 'Content-Length' in request.headers)\n",
+              "replacement": "        # For GET requests, don't use chunked encoding even if no Content-Length\n        chunked = not (request.body is None or 'Content-Length' in request.headers) and request.method != 'GET'\n"
+            }
+          ],
+          "diff": "diff --git a/requests/adapters.py b/requests/adapters.py\nindex c350ae44..e040d242 100644\n--- a/requests/adapters.py\n+++ b/requests/adapters.py\n@@ -154,7 +154,8 @@ class HTTPAdapter(BaseAdapter):\n         self.cert_verify(conn, request.url, verify, cert)\n         url = self.request_url(request, proxies)\n \n-        chunked = not (request.body is None or 'Content-Length' in request.headers)\n+        # For GET requests, don't use chunked encoding even if no Content-Length\n+        chunked = not (request.body is None or 'Content-Length' in request.headers) and request.method != 'GET'\n \n         try:\n             if not chunked:\ndiff --git a/requests/models.py b/requests/models.py\nindex 99260453..8be16b81 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -358,9 +358,10 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n             if files:\n                 raise NotImplementedError('Streamed bodies and files are mutually exclusive.')\n \n-            if length:\n+            # Don't set Content-Length for GET requests as they shouldn't have a body\n+            if length and self.method != 'GET':\n                 self.headers['Content-Length'] = length\n-            else:\n+            elif self.method != 'GET':\n                 self.headers['Transfer-Encoding'] = 'chunked'\n         # Check if file, fo, generator, iterator.\n         # If not, run through normal process.\n@@ -386,6 +387,10 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n         self.body = body\n \n     def prepare_content_length(self, body):\n+        # Don't set Content-Length for GET requests as they shouldn't have a body\n+        if self.method == 'GET':\n+            return\n+            \n         self.headers['Content-Length'] = '0'\n         if hasattr(body, 'seek') and hasattr(body, 'tell'):\n             body.seek(0, 2)\n",
+          "evidence": {
+            "diff_present": true,
+            "diff": "diff --git a/requests/adapters.py b/requests/adapters.py\nindex c350ae44..e040d242 100644\n--- a/requests/adapters.py\n+++ b/requests/adapters.py\n@@ -154,7 +154,8 @@ class HTTPAdapter(BaseAdapter):\n         self.cert_verify(conn, request.url, verify, cert)\n         url = self.request_url(request, proxies)\n \n-        chunked = not (request.body is None or 'Content-Length' in request.headers)\n+        # For GET requests, don't use chunked encoding even if no Content-Length\n+        chunked = not (request.body is None or 'Content-Length' in request.headers) and request.method != 'GET'\n \n         try:\n             if not chunked:\ndiff --git a/requests/models.py b/requests/models.py\nindex 99260453..8be16b81 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -358,9 +358,10 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n             if files:\n                 raise NotImplementedError('Streamed bodies and files are mutually exclusive.')\n \n-            if length:\n+            # Don't set Content-Length for GET requests as they shouldn't have a body\n+            if length and self.method != 'GET':\n                 self.headers['Content-Length'] = length\n-            else:\n+            elif self.method != 'GET':\n                 self.headers['Transfer-Encoding'] = 'chunked'\n         # Check if file, fo, generator, iterator.\n         # If not, run through normal process.\n@@ -386,6 +387,10 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n         self.body = body\n \n     def prepare_content_length(self, body):\n+        # Don't set Content-Length for GET requests as they shouldn't have a body\n+        if self.method == 'GET':\n+            return\n+            \n         self.headers['Content-Length'] = '0'\n         if hasattr(body, 'seek') and hasattr(body, 'tell'):\n             body.seek(0, 2)\n",
+            "diff_scope": {
+              "files_changed": [
+                "requests/adapters.py",
+                "requests/models.py"
+              ],
+              "lines_added": 9,
+              "lines_removed": 3
+            },
+            "p1": {
+              "passed": [],
+              "failed": [
+                "test_requests.py::RequestsTestCase::test_no_content_length"
+              ],
+              "elapsed_s": 1.2,
+              "exit_code": 1,
+              "tail": "ponse` object.\n\nrequests/sessions.py:321\n  /tmp/forktrial-work/fork-1306523/requests/sessions.py:321: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a HEAD request. Returns :class:`Response` object.\n\nrequests/sessions.py:331\n  /tmp/forktrial-work/fork-1306523/requests/sessions.py:331: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a POST request. Returns :class:`Response` object.\n\nrequests/sessions.py:341\n  /tmp/forktrial-work/fork-1306523/requests/sessions.py:341: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PUT request. Returns :class:`Response` object.\n\nrequests/sessions.py:351\n  /tmp/forktrial-work/fork-1306523/requests/sessions.py:351: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PATCH request. Returns :class:`Response` object.\n\nrequests/sessions.py:361\n  /tmp/forktrial-work/fork-1306523/requests/sessions.py:361: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a DELETE request. Returns :class:`Response` object.\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpw57hwszj/junit.xml ----------------\n=========================== short test summary info ============================\nFAILED test_requests.py::RequestsTestCase::test_no_content_length - Assertion...\n1 failed, 20 warnings in 0.15s\n[2026-12-01 20:53:29,514] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "p2": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_basic_building",
+                "test_requests.py::RequestsTestCase::test_entry_points",
+                "test_requests.py::RequestsTestCase::test_invalid_url",
+                "test_requests.py::RequestsTestCase::test_params_are_added_before_fragment",
+                "test_requests.py::RequestsTestCase::test_path_is_not_double_encoded"
+              ],
+              "failed": [],
+              "elapsed_s": 0.5,
+              "exit_code": 0,
+              "tail": ".....                                                                    [100%]\n=============================== warnings summary ===============================\nrequests/packages/urllib3/_collections.py:7\n  /tmp/forktrial-work/fork-1306523/requests/packages/urllib3/_collections.py:7: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import MutableMapping\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmprzzs9mxf/junit.xml ----------------\n5 passed, 1 warning in 0.07s\n[2026-12-01 20:53:30,134] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "score": 0.0,
+            "p3_live": true
+          }
+        },
+        {
+          "strategy": "**Body-Existence Check**: Ref the logic generation logic to only add 'content-length' if a request body is explicitly provided. Since GET requests typically lack bodies body, this change would prevent the header from being added unless the user intentionally includes one (e.g., via `data` or `json` parameters). This addresses addresses both root cause by tying header inclusion to the content presence, reducinging to HTTP/1.1 specifications while maintaining rare cases. GET requests do bodies.",
+          "edits": [
+            {
+              "file": "requests/models.py",
+              "original": "        else:\n            # Multi-part file uploads.\n            if files:\n                (body, content_type) = self._encode_files(files, data)\n            else:\n                if data:\n                    body = self._encode_params(data)\n                    if isinstance(data, str) or isinstance(data, builtin_str) or hasattr(data, 'read'):\n                        content_type = None\n                    else:\n                        content_type = 'application/x-www-form-urlencoded'\n\n            self.prepare_content_length(body)\n",
+              "replacement": "        else:\n            # Multi-part file uploads.\n            if files:\n                (body, content_type) = self._encode_files(files, data)\n            else:\n                if data:\n                    body = self._encode_params(data)\n                    if isinstance(data, str) or isinstance(data, builtin_str) or hasattr(data, 'read'):\n                        content_type = None\n                    else:\n                        content_type = 'application/x-www-form-urlencoded'\n\n            # Only set content-length if we have a body\n            if body is not None:\n                self.prepare_content_length(body)\n"
+            }
+          ],
+          "diff": "diff --git a/requests/models.py b/requests/models.py\nindex 99260453..64a29499 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -377,7 +377,9 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n                     else:\n                         content_type = 'application/x-www-form-urlencoded'\n \n-            self.prepare_content_length(body)\n+            # Only set content-length if we have a body\n+            if body is not None:\n+                self.prepare_content_length(body)\n \n             # Add content-type if it wasn't explicitly provided.\n             if (content_type) and (not 'content-type' in self.headers):\n",
+          "evidence": {
+            "diff_present": true,
+            "diff": "diff --git a/requests/models.py b/requests/models.py\nindex 99260453..64a29499 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -377,7 +377,9 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n                     else:\n                         content_type = 'application/x-www-form-urlencoded'\n \n-            self.prepare_content_length(body)\n+            # Only set content-length if we have a body\n+            if body is not None:\n+                self.prepare_content_length(body)\n \n             # Add content-type if it wasn't explicitly provided.\n             if (content_type) and (not 'content-type' in self.headers):\n",
+            "diff_scope": {
+              "files_changed": [
+                "requests/models.py"
+              ],
+              "lines_added": 3,
+              "lines_removed": 1
+            },
+            "p1": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_no_content_length"
+              ],
+              "failed": [],
+              "elapsed_s": 0.5,
+              "exit_code": 0,
+              "tail": "11\n  /tmp/forktrial-work/fork-7937123/requests/sessions.py:311: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a OPTIONS request. Returns :class:`Response` object.\n\nrequests/sessions.py:321\n  /tmp/forktrial-work/fork-7937123/requests/sessions.py:321: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a HEAD request. Returns :class:`Response` object.\n\nrequests/sessions.py:331\n  /tmp/forktrial-work/fork-7937123/requests/sessions.py:331: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a POST request. Returns :class:`Response` object.\n\nrequests/sessions.py:341\n  /tmp/forktrial-work/fork-7937123/requests/sessions.py:341: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PUT request. Returns :class:`Response` object.\n\nrequests/sessions.py:351\n  /tmp/forktrial-work/fork-7937123/requests/sessions.py:351: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PATCH request. Returns :class:`Response` object.\n\nrequests/sessions.py:361\n  /tmp/forktrial-work/fork-7937123/requests/sessions.py:361: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a DELETE request. Returns :class:`Response` object.\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmp74ggx7tv/junit.xml ----------------\n1 passed, 20 warnings in 0.09s\n[2026-12-01 20:53:44,225] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "p2": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_basic_building",
+                "test_requests.py::RequestsTestCase::test_entry_points",
+                "test_requests.py::RequestsTestCase::test_invalid_url",
+                "test_requests.py::RequestsTestCase::test_params_are_added_before_fragment",
+                "test_requests.py::RequestsTestCase::test_path_is_not_double_encoded"
+              ],
+              "failed": [],
+              "elapsed_s": 0.5,
+              "exit_code": 0,
+              "tail": ".....                                                                    [100%]\n=============================== warnings summary ===============================\nrequests/packages/urllib3/_collections.py:7\n  /tmp/forktrial-work/fork-7937123/requests/packages/urllib3/_collections.py:7: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import MutableMapping\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmp95vkehmc/junit.xml ----------------\n5 passed, 1 warning in 0.05s\n[2026-12-01 20:53:44,737] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "score": 100.0,
+            "p3_live": true
+          }
+        },
+        {
+          "strategy": "Fallback strategy 3: fix the root cause directly at the site named in the bug report, with a minimal change.",
+          "edits": [
+            {
+              "file": "requests/models.py",
+              "original": "    def prepare_content_length(self, body):\n        self.headers['Content-Length'] = '0'\n        if hasattr(body, 'seek') and hasattr(body, 'tell'):\n            body.seek(0, 2)\n            self.headers['Content-Length'] = str(body.tell())\n            body.seek(0, 0)\n        elif body is not None:\n            self.headers['Content-Length'] = str(len(body))\n",
+              "replacement": "    def prepare_content_length(self, body):\n        # Don't set Content-Length for GET requests with no body\n        if self.method == 'GET' and body is None:\n            return\n            \n        self.headers['Content-Length'] = '0'\n        if hasattr(body, 'seek') and hasattr(body, 'tell'):\n            body.seek(0, 2)\n            self.headers['Content-Length'] = str(body.tell())\n            body.seek(0, 0)\n        elif body is not None:\n            self.headers['Content-Length'] = str(len(body))\n"
+            },
+            {
+              "file": "requests/models.py",
+              "original": "        else:\n            # Multi-part file uploads.\n            if files:\n                (body, content_type) = self._encode_files(files, data)\n            else:\n                if data:\n                    body = self._encode_params(data)\n                    if isinstance(data, str) or isinstance(data, builtin_str) or hasattr(data, 'read'):\n                        content_type = None\n                    else:\n                        content_type = 'application/x-www-form-urlencoded'\n\n            self.prepare_content_length(body)\n",
+              "replacement": "        else:\n            # Multi-part file uploads.\n            if files:\n                (body, content_type) = self._encode_files(files, data)\n            else:\n                if data:\n                    body = self._encode_params(data)\n                    if isinstance(data, str) or isinstance(data, builtin_str) or hasattr(data, 'read'):\n                        content_type = None\n                    else:\n                        content_type = 'application/x-www-form-urlencoded'\n\n            # Only prepare content length for methods that typically have bodies\n            # or when we actually have a body\n            if body is not None or self.method not in ('GET', 'HEAD', 'DELETE', 'OPTIONS'):\n                self.prepare_content_length(body)\n"
+            }
+          ],
+          "diff": "diff --git a/requests/models.py b/requests/models.py\nindex 99260453..60d63615 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -377,7 +377,10 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n                     else:\n                         content_type = 'application/x-www-form-urlencoded'\n \n-            self.prepare_content_length(body)\n+            # Only prepare content length for methods that typically have bodies\n+            # or when we actually have a body\n+            if body is not None or self.method not in ('GET', 'HEAD', 'DELETE', 'OPTIONS'):\n+                self.prepare_content_length(body)\n \n             # Add content-type if it wasn't explicitly provided.\n             if (content_type) and (not 'content-type' in self.headers):\n@@ -386,6 +389,10 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n         self.body = body\n \n     def prepare_content_length(self, body):\n+        # Don't set Content-Length for GET requests with no body\n+        if self.method == 'GET' and body is None:\n+            return\n+            \n         self.headers['Content-Length'] = '0'\n         if hasattr(body, 'seek') and hasattr(body, 'tell'):\n             body.seek(0, 2)\n",
+          "evidence": {
+            "diff_present": true,
+            "diff": "diff --git a/requests/models.py b/requests/models.py\nindex 99260453..60d63615 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -377,7 +377,10 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n                     else:\n                         content_type = 'application/x-www-form-urlencoded'\n \n-            self.prepare_content_length(body)\n+            # Only prepare content length for methods that typically have bodies\n+            # or when we actually have a body\n+            if body is not None or self.method not in ('GET', 'HEAD', 'DELETE', 'OPTIONS'):\n+                self.prepare_content_length(body)\n \n             # Add content-type if it wasn't explicitly provided.\n             if (content_type) and (not 'content-type' in self.headers):\n@@ -386,6 +389,10 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n         self.body = body\n \n     def prepare_content_length(self, body):\n+        # Don't set Content-Length for GET requests with no body\n+        if self.method == 'GET' and body is None:\n+            return\n+            \n         self.headers['Content-Length'] = '0'\n         if hasattr(body, 'seek') and hasattr(body, 'tell'):\n             body.seek(0, 2)\n",
+            "diff_scope": {
+              "files_changed": [
+                "requests/models.py"
+              ],
+              "lines_added": 8,
+              "lines_removed": 1
+            },
+            "p1": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_no_content_length"
+              ],
+              "failed": [],
+              "elapsed_s": 0.5,
+              "exit_code": 0,
+              "tail": "11\n  /tmp/forktrial-work/fork-4575962/requests/sessions.py:311: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a OPTIONS request. Returns :class:`Response` object.\n\nrequests/sessions.py:321\n  /tmp/forktrial-work/fork-4575962/requests/sessions.py:321: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a HEAD request. Returns :class:`Response` object.\n\nrequests/sessions.py:331\n  /tmp/forktrial-work/fork-4575962/requests/sessions.py:331: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a POST request. Returns :class:`Response` object.\n\nrequests/sessions.py:341\n  /tmp/forktrial-work/fork-4575962/requests/sessions.py:341: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PUT request. Returns :class:`Response` object.\n\nrequests/sessions.py:351\n  /tmp/forktrial-work/fork-4575962/requests/sessions.py:351: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PATCH request. Returns :class:`Response` object.\n\nrequests/sessions.py:361\n  /tmp/forktrial-work/fork-4575962/requests/sessions.py:361: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a DELETE request. Returns :class:`Response` object.\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpfvso_yn6/junit.xml ----------------\n1 passed, 20 warnings in 0.09s\n[2026-12-01 20:53:55,253] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "p2": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_basic_building",
+                "test_requests.py::RequestsTestCase::test_entry_points",
+                "test_requests.py::RequestsTestCase::test_invalid_url",
+                "test_requests.py::RequestsTestCase::test_params_are_added_before_fragment",
+                "test_requests.py::RequestsTestCase::test_path_is_not_double_encoded"
+              ],
+              "failed": [],
+              "elapsed_s": 0.5,
+              "exit_code": 0,
+              "tail": ".....                                                                    [100%]\n=============================== warnings summary ===============================\nrequests/packages/urllib3/_collections.py:7\n  /tmp/forktrial-work/fork-4575962/requests/packages/urllib3/_collections.py:7: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import MutableMapping\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpbkz2ry43/junit.xml ----------------\n5 passed, 1 warning in 0.05s\n[2026-12-01 20:53:55,738] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "score": 100.0,
+            "p3_live": true
+          }
+        }
+      ],
+      "verdict": {
+        "decision": "pick",
+        "picked_fork": 1,
+        "reason": "highest evidence score; all failing tests pass, no regression",
+        "best_score": 100.0
+      },
+      "wall_time_s": 58.6,
+      "total_cost_usd": 0.014304
+    },
+    {
+      "instance_id": "psf__requests-1724",
+      "repo": "psf/requests",
+      "base_commit": "1ba83c47ce7b177efe90d5f51f7760680f72eda0",
+      "spend": [
+        {
+          "agent": "planner",
+          "prompt_tokens": 1800,
+          "completion_tokens": 1176,
+          "cost_usd": 0.0007224,
+          "model": "qwen/qwen3-32b"
+        },
+        {
+          "agent": "fork-0",
+          "prompt_tokens": 12233,
+          "completion_tokens": 649,
+          "cost_usd": 0.00709,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-1",
+          "prompt_tokens": 12223,
+          "completion_tokens": 536,
+          "cost_usd": 0.0069155,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-2",
+          "prompt_tokens": 12232,
+          "completion_tokens": 524,
+          "cost_usd": 0.00354428,
+          "model": "deepseek/deepseek-chat-v3.1"
+        }
+      ],
+      "fail_to_pass": [
+        "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_RETURNS_COOKIE",
+        "test_requests.py::RequestsTestCase::test_DIGEST_HTTP_200_OK_GET",
+        "test_requests.py::RequestsTestCase::test_different_encodings_dont_break_post",
+        "test_requests.py::RequestsTestCase::test_generic_cookiejar_works",
+        "test_requests.py::RequestsTestCase::test_uppercase_scheme_redirect",
+        "test_requests.py::RequestsTestCase::test_user_agent_transfers"
+      ],
+      "pass_to_pass_sample": [
+        "test_requests.py::RequestsTestCase::test_BASICAUTH_TUPLE_HTTP_200_OK_GET",
+        "test_requests.py::RequestsTestCase::test_DIGESTAUTH_WRONG_HTTP_401_GET",
+        "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_SETS_SESSION_COOKIES",
+        "test_requests.py::RequestsTestCase::test_DIGEST_STREAM",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_ALTERNATIVE",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_MIXED_PARAMS",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_PARAMS",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_HEAD",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_PUT",
+        "test_requests.py::RequestsTestCase::test_HTTP_302_ALLOW_REDIRECT_GET"
+      ],
+      "strategies": [
+        "**Encode method to bytes early in request processing** Modify the `requests.request` function to explicitly encode the `method` parameter as UTF-8 if it's a Unicode string before passing it to internal layers. This ensures the method is a byte string when assigned to `req.method`, preventing Unicode from reaching `httplib` where concatenation with byte strings fails. This approach isolates the fix to input validation, avoiding downstream compatibility issues with Python 2's string handling.",
+        "**Force byte encoding of message_body in urllib3** Update `urllib3`'s `_send_output` method to explicitly encode `message_body` as UTF-8 before concatenation with `msg`. This addresses the root cause of mixing Unicode and byte strings during HTTP request construction. While this requires patching a third-party library, it directly resolves the error at the point of failure without altering higher-level logic.",
+        "**Restrict method parameter to byte strings in public API** Add a type check in ` `requests.request` method to ensure a `TypeError` if themethod` is passed. enforcing that only byte strings are accepted. This prevents Unicode methods propagating through internal systems and educates users to pass `b'POST'` or `'POST'` instead of `u'POST'`. It shifts responsibility to the but ensures strict with Python 2's string model."
+      ],
+      "p3_live_check": {
+        "live": false,
+        "passed": [
+          "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_RETURNS_COOKIE",
+          "test_requests.py::RequestsTestCase::test_DIGEST_HTTP_200_OK_GET",
+          "test_requests.py::RequestsTestCase::test_different_encodings_dont_break_post",
+          "test_requests.py::RequestsTestCase::test_generic_cookiejar_works",
+          "test_requests.py::RequestsTestCase::test_uppercase_scheme_redirect",
+          "test_requests.py::RequestsTestCase::test_user_agent_transfers"
+        ],
+        "failed": [],
+        "elapsed_s": 1.0,
+        "exit_code": 0
+      },
+      "forks": [
+        {
+          "strategy": "**Encode method to bytes early in request processing** Modify the `requests.request` function to explicitly encode the `method` parameter as UTF-8 if it's a Unicode string before passing it to internal layers. This ensures the method is a byte string when assigned to `req.method`, preventing Unicode from reaching `httplib` where concatenation with byte strings fails. This approach isolates the fix to input validation, avoiding downstream compatibility issues with Python 2's string handling.",
+          "edits": [
+            {
+              "file": "requests/packages/urllib3/connectionpool.py",
+              "original": "    def _make_request(self, conn, method, url, timeout=_Default,\n                      **httplib_request_kw):\n        \"\"\"\n        Perform a request on a given httplib connection object taken from our\n        pool.\n\n        :param conn:\n            a connection from one of our connection pools\n\n        :param timeout:\n            Socket timeout in seconds for the request. This can be a\n            float or integer, which will set the same timeout value for\n            the socket connect and the socket read, or an instance of\n            :class:`urllib3.util.Timeout`, which gives you more fine-grained\n            control over your timeouts.\n        \"\"\"\n        self.num_requests += 1\n",
+              "replacement": "    def _make_request(self, conn, method, url, timeout=_Default,\n                      **httplib_request_kw):\n        \"\"\"\n        Perform a request on a given httplib connection object taken from our\n        pool.\n\n        :param conn:\n            a connection from one of our connection pools\n\n        :param timeout:\n            Socket timeout in seconds for the request. This can be a\n            float or integer, which will set the same timeout value for\n            the socket connect and the socket read, or an instance of\n            :class:`urllib3.util.Timeout`, which gives you more fine-grained\n            control over your timeouts.\n        \"\"\"\n        # Ensure method is encoded to bytes in Python 2\n        if not isinstance(method, str):\n            method = method.encode('utf-8')\n        \n        self.num_requests += 1\n"
+            },
+            {
+              "file": "requests/packages/urllib3/connectionpool.py",
+              "original": "            timeout_obj.start_connect()\n            conn.timeout = timeout_obj.connect_timeout\n            # conn.request() calls httplib.*.request, not the method in\n            # urllib3.request. It also calls makefile (recv) on the socket.\n            conn.request(method, url, **httplib_request_kw)\n        except SocketTimeout:\n",
+              "replacement": "            timeout_obj.start_connect()\n            conn.timeout = timeout_obj.connect_timeout\n            # conn.request() calls httplib.*.request, not the method in\n            # urllib3.request. It also calls makefile (recv) on the socket.\n            conn.request(method, url, **httplib_request_kw)\n        except SocketTimeout:\n"
+            }
+          ],
+          "diff": "diff --git a/requests/packages/urllib3/connectionpool.py b/requests/packages/urllib3/connectionpool.py\nindex 1e581435..56939bb1 100644\n--- a/requests/packages/urllib3/connectionpool.py\n+++ b/requests/packages/urllib3/connectionpool.py\n@@ -273,6 +273,10 @@ class HTTPConnectionPool(ConnectionPool, RequestMethods):\n             :class:`urllib3.util.Timeout`, which gives you more fine-grained\n             control over your timeouts.\n         \"\"\"\n+        # Ensure method is encoded to bytes in Python 2\n+        if not isinstance(method, str):\n+            method = method.encode('utf-8')\n+        \n         self.num_requests += 1\n \n         timeout_obj = self._get_timeout(timeout)\n",
+          "evidence": {
+            "diff_present": true,
+            "diff": "diff --git a/requests/packages/urllib3/connectionpool.py b/requests/packages/urllib3/connectionpool.py\nindex 1e581435..56939bb1 100644\n--- a/requests/packages/urllib3/connectionpool.py\n+++ b/requests/packages/urllib3/connectionpool.py\n@@ -273,6 +273,10 @@ class HTTPConnectionPool(ConnectionPool, RequestMethods):\n             :class:`urllib3.util.Timeout`, which gives you more fine-grained\n             control over your timeouts.\n         \"\"\"\n+        # Ensure method is encoded to bytes in Python 2\n+        if not isinstance(method, str):\n+            method = method.encode('utf-8')\n+        \n         self.num_requests += 1\n \n         timeout_obj = self._get_timeout(timeout)\n",
+            "diff_scope": {
+              "files_changed": [
+                "requests/packages/urllib3/connectionpool.py"
+              ],
+              "lines_added": 4,
+              "lines_removed": 0
+            },
+            "p1": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_RETURNS_COOKIE",
+                "test_requests.py::RequestsTestCase::test_DIGEST_HTTP_200_OK_GET",
+                "test_requests.py::RequestsTestCase::test_different_encodings_dont_break_post",
+                "test_requests.py::RequestsTestCase::test_generic_cookiejar_works",
+                "test_requests.py::RequestsTestCase::test_uppercase_scheme_redirect",
+                "test_requests.py::RequestsTestCase::test_user_agent_transfers"
+              ],
+              "failed": [],
+              "elapsed_s": 1.5,
+              "exit_code": 0,
+              "tail": "982/requests/sessions.py:406: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PUT request. Returns :class:`Response` object.\n\nrequests/sessions.py:416\n  /tmp/forktrial-work/fork-1134982/requests/sessions.py:416: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PATCH request. Returns :class:`Response` object.\n\nrequests/sessions.py:426\n  /tmp/forktrial-work/fork-1134982/requests/sessions.py:426: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a DELETE request. Returns :class:`Response` object.\n\nrequests/sessions.py:12\n  /tmp/forktrial-work/fork-1134982/requests/sessions.py:12: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import Mapping\n\ntest_requests.py::RequestsTestCase::test_DIGEST_AUTH_RETURNS_COOKIE\n  /tmp/forktrial-work/fork-1134982/requests/models.py:156: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpx76pyjdt/junit.xml ----------------\n6 passed, 21 warnings in 0.41s\n[2026-12-01 20:54:41,864] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "p2": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_BASICAUTH_TUPLE_HTTP_200_OK_GET",
+                "test_requests.py::RequestsTestCase::test_DIGESTAUTH_WRONG_HTTP_401_GET",
+                "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_SETS_SESSION_COOKIES",
+                "test_requests.py::RequestsTestCase::test_DIGEST_STREAM",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_ALTERNATIVE",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_MIXED_PARAMS",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_PARAMS",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_HEAD",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_PUT",
+                "test_requests.py::RequestsTestCase::test_HTTP_302_ALLOW_REDIRECT_GET"
+              ],
+              "failed": [],
+              "elapsed_s": 0.5,
+              "exit_code": 0,
+              "tail": "..........                                                               [100%]\n=============================== warnings summary ===============================\nrequests/packages/urllib3/_collections.py:7\n  /tmp/forktrial-work/fork-1134982/requests/packages/urllib3/_collections.py:7: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import MutableMapping\n\nrequests/sessions.py:12\n  /tmp/forktrial-work/fork-1134982/requests/sessions.py:12: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import Mapping\n\ntest_requests.py::RequestsTestCase::test_BASICAUTH_TUPLE_HTTP_200_OK_GET\n  /tmp/forktrial-work/fork-1134982/requests/models.py:156: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpe8oqmrlz/junit.xml ----------------\n10 passed, 3 warnings in 0.13s\n[2026-12-01 20:54:42,727] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "score": 0.0,
+            "p3_live": false
+          }
+        },
+        {
+          "strategy": "**Force byte encoding of message_body in urllib3** Update `urllib3`'s `_send_output` method to explicitly encode `message_body` as UTF-8 before concatenation with `msg`. This addresses the root cause of mixing Unicode and byte strings during HTTP request construction. While this requires patching a third-party library, it directly resolves the error at the point of failure without altering higher-level logic.",
+          "edits": [],
+          "diff": "",
+          "evidence": {
+            "diff_present": false,
+            "diff_scope": {
+              "files_changed": [],
+              "lines_added": 0,
+              "lines_removed": 0
+            },
+            "apply_error": "no edits extracted from worker output",
+            "score": 0.0,
+            "p3_live": false
+          }
+        },
+        {
+          "strategy": "**Restrict method parameter to byte strings in public API** Add a type check in ` `requests.request` method to ensure a `TypeError` if themethod` is passed. enforcing that only byte strings are accepted. This prevents Unicode methods propagating through internal systems and educates users to pass `b'POST'` or `'POST'` instead of `u'POST'`. It shifts responsibility to the but ensures strict with Python 2's string model.",
+          "edits": [],
+          "diff": "",
+          "evidence": {
+            "diff_present": false,
+            "diff_scope": {
+              "files_changed": [],
+              "lines_added": 0,
+              "lines_removed": 0
+            },
+            "apply_error": "no edits extracted from worker output",
+            "score": 0.0,
+            "p3_live": false
+          }
+        }
+      ],
+      "verdict": {
+        "decision": "abstain",
+        "picked_fork": null,
+        "reason": "no fork passed all failing tests without regression",
+        "best_score": 0.0
+      },
+      "wall_time_s": 70.6,
+      "total_cost_usd": 0.018272
+    },
+    {
+      "instance_id": "psf__requests-1766",
+      "repo": "psf/requests",
+      "base_commit": "847735553aeda6e6633f2b32e14ba14ba86887a4",
+      "spend": [
+        {
+          "agent": "planner",
+          "prompt_tokens": 300,
+          "completion_tokens": 608,
+          "cost_usd": 0.00019424,
+          "model": "qwen/qwen3-32b"
+        },
+        {
+          "agent": "fork-0",
+          "prompt_tokens": 10100,
+          "completion_tokens": 187,
+          "cost_usd": 0.00269113,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-1",
+          "prompt_tokens": 10100,
+          "completion_tokens": 607,
+          "cost_usd": 0.0059605,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-2",
+          "prompt_tokens": 10090,
+          "completion_tokens": 1876,
+          "cost_usd": 0.0042663,
+          "model": "deepseek/deepseek-chat-v3.1"
+        }
+      ],
+      "fail_to_pass": [
+        "test_requests.py::RequestsTestCase::test_DIGESTAUTH_QUOTES_QOP_VALUE",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_ALTERNATIVE",
+        "test_requests.py::RequestsTestCase::test_cookie_sent_on_redirect",
+        "test_requests.py::RequestsTestCase::test_custom_content_type",
+        "test_requests.py::RequestsTestCase::test_params_are_merged_case_sensitive",
+        "test_requests.py::RequestsTestCase::test_user_agent_transfers"
+      ],
+      "pass_to_pass_sample": [
+        "test_requests.py::RequestsTestCase::test_BASICAUTH_TUPLE_HTTP_200_OK_GET",
+        "test_requests.py::RequestsTestCase::test_DIGESTAUTH_WRONG_HTTP_401_GET",
+        "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_RETURNS_COOKIE",
+        "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_SETS_SESSION_COOKIES",
+        "test_requests.py::RequestsTestCase::test_DIGEST_STREAM",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_MIXED_PARAMS",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_PARAMS",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_HEAD",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_PUT",
+        "test_requests.py::RequestsTestCase::test_HTTP_302_ALLOW_REDIRECT_GET"
+      ],
+      "strategies": [
+        "**Direct String Quoting in Header Construction** Modify the code that builds the `Authorization` header for Digest Auth to explicitly wrap the `qop` parameter in double quotes. This aligns with RFC2617's requirement for quoted values and ensures consistency with tools like `curl`. The fix is minimal and targeted, avoiding unnecessary changes to other parts of the authentication logic.",
+        "**Normalize Parameter Formatting via Utility Function** Refactor the Digest Auth implementation to use a utility function that automatically quotes all parameter values (e.g., `qop`, `realm`, etc.) when constructing the header. This approach centralizes string formatting logic, reduces duplication, and ensures future parameters adhere to RFC standards without requiring manual intervention for each case.",
+        "**Server Compatibility Testing Integration** Add a test case that verifies the `qop` parameter is quoted by simulating a mock server that rejects unquoted values. This ensures the fix is validated by test coverage, preventing regressions. The test would drive the implementation change, prioritizing robustness against edge-case server implementations."
+      ],
+      "p3_live_check": {
+        "live": true,
+        "passed": [
+          "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_ALTERNATIVE",
+          "test_requests.py::RequestsTestCase::test_cookie_sent_on_redirect",
+          "test_requests.py::RequestsTestCase::test_custom_content_type",
+          "test_requests.py::RequestsTestCase::test_params_are_merged_case_sensitive",
+          "test_requests.py::RequestsTestCase::test_user_agent_transfers"
+        ],
+        "failed": [
+          "test_requests.py::RequestsTestCase::test_DIGESTAUTH_QUOTES_QOP_VALUE"
+        ],
+        "elapsed_s": 2.0,
+        "exit_code": 1
+      },
+      "forks": [
+        {
+          "strategy": "**Direct String Quoting in Header Construction** Modify the code that builds the `Authorization` header for Digest Auth to explicitly wrap the `qop` parameter in double quotes. This aligns with RFC2617's requirement for quoted values and ensures consistency with tools like `curl`. The fix is minimal and targeted, avoiding unnecessary changes to other parts of the authentication logic.",
+          "edits": [],
+          "diff": "",
+          "evidence": {
+            "diff_present": false,
+            "diff_scope": {
+              "files_changed": [],
+              "lines_added": 0,
+              "lines_removed": 0
+            },
+            "apply_error": "no edits extracted from worker output",
+            "score": 0.0,
+            "p3_live": true
+          }
+        },
+        {
+          "strategy": "**Normalize Parameter Formatting via Utility Function** Refactor the Digest Auth implementation to use a utility function that automatically quotes all parameter values (e.g., `qop`, `realm`, etc.) when constructing the header. This approach centralizes string formatting logic, reduces duplication, and ensures future parameters adhere to RFC standards without requiring manual intervention for each case.",
+          "edits": [
+            {
+              "file": "requests/utils.py",
+              "original": "def to_native_string(string, encoding='ascii'):\n    \"\"\"\n    Given a string object, regardless of type, returns a representation of that\n    string in the native string type, encoding and decoding where necessary.\n    This assumes ASCII unless told otherwise.\n    \"\"\"\n    out = None\n\n    if isinstance(string, builtin_str):\n        out = string\n    else:\n        if is_py2:\n            out = string.encode(encoding)\n        else:\n            out = string.decode(encoding)\n\n    return out\n",
+              "replacement": "def quote_header_value(value):\n    \"\"\"\n    Quote a header value according to RFC standards.\n    \n    :param value: The value to quote\n    :return: The quoted value if it contains spaces or special characters,\n             otherwise the original value\n    \"\"\"\n    if value is None:\n        return None\n    if ' ' in value or '\"' in value or '\\\\' in value:\n        return '\"' + value.replace('\\\\', '\\\\\\\\').replace('\"', '\\\\\"') + '\"'\n    return value\n\n\ndef to_native_string(string, encoding='ascii'):\n    \"\"\"\n    Given a string object, regardless of type, returns a representation of that\n    string in the native string type, encoding and decoding where necessary.\n    This assumes ASCII unless told otherwise.\n    \"\"\"\n    out = None\n\n    if isinstance(string, builtin_str):\n        out = string\n    else:\n        if is_py2:\n            out = string.encode(encoding)\n        else:\n            out = string.decode(encoding)\n\n    return out\n"
+            }
+          ],
+          "diff": "diff --git a/requests/utils.py b/requests/utils.py\nindex 4283560e..058314cd 100644\n--- a/requests/utils.py\n+++ b/requests/utils.py\n@@ -564,6 +564,21 @@ def get_auth_from_url(url):\n         return ('', '')\n \n \n+def quote_header_value(value):\n+    \"\"\"\n+    Quote a header value according to RFC standards.\n+    \n+    :param value: The value to quote\n+    :return: The quoted value if it contains spaces or special characters,\n+             otherwise the original value\n+    \"\"\"\n+    if value is None:\n+        return None\n+    if ' ' in value or '\"' in value or '\\\\' in value:\n+        return '\"' + value.replace('\\\\', '\\\\\\\\').replace('\"', '\\\\\"') + '\"'\n+    return value\n+\n+\n def to_native_string(string, encoding='ascii'):\n     \"\"\"\n     Given a string object, regardless of type, returns a representation of that\n",
+          "evidence": {
+            "diff_present": true,
+            "diff": "diff --git a/requests/utils.py b/requests/utils.py\nindex 4283560e..058314cd 100644\n--- a/requests/utils.py\n+++ b/requests/utils.py\n@@ -564,6 +564,21 @@ def get_auth_from_url(url):\n         return ('', '')\n \n \n+def quote_header_value(value):\n+    \"\"\"\n+    Quote a header value according to RFC standards.\n+    \n+    :param value: The value to quote\n+    :return: The quoted value if it contains spaces or special characters,\n+             otherwise the original value\n+    \"\"\"\n+    if value is None:\n+        return None\n+    if ' ' in value or '\"' in value or '\\\\' in value:\n+        return '\"' + value.replace('\\\\', '\\\\\\\\').replace('\"', '\\\\\"') + '\"'\n+    return value\n+\n+\n def to_native_string(string, encoding='ascii'):\n     \"\"\"\n     Given a string object, regardless of type, returns a representation of that\n",
+            "diff_scope": {
+              "files_changed": [
+                "requests/utils.py"
+              ],
+              "lines_added": 15,
+              "lines_removed": 0
+            },
+            "p1": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_ALTERNATIVE",
+                "test_requests.py::RequestsTestCase::test_cookie_sent_on_redirect",
+                "test_requests.py::RequestsTestCase::test_custom_content_type",
+                "test_requests.py::RequestsTestCase::test_params_are_merged_case_sensitive",
+                "test_requests.py::RequestsTestCase::test_user_agent_transfers"
+              ],
+              "failed": [
+                "test_requests.py::RequestsTestCase::test_DIGESTAUTH_QUOTES_QOP_VALUE"
+              ],
+              "elapsed_s": 0.9,
+              "exit_code": 1,
+              "tail": "tmp/forktrial-work/fork-6572025/requests/sessions.py:422: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PATCH request. Returns :class:`Response` object.\n\nrequests/sessions.py:432\n  /tmp/forktrial-work/fork-6572025/requests/sessions.py:432: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a DELETE request. Returns :class:`Response` object.\n\nrequests/sessions.py:12\n  /tmp/forktrial-work/fork-6572025/requests/sessions.py:12: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import Mapping\n\ntest_requests.py::RequestsTestCase::test_DIGESTAUTH_QUOTES_QOP_VALUE\n  /tmp/forktrial-work/fork-6572025/requests/models.py:156: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpc9g2_c3w/junit.xml ----------------\n=========================== short test summary info ============================\nFAILED test_requests.py::RequestsTestCase::test_DIGESTAUTH_QUOTES_QOP_VALUE\n1 failed, 5 passed, 21 warnings in 0.41s\n[2026-12-01 20:56:09,394] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "p2": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_BASICAUTH_TUPLE_HTTP_200_OK_GET",
+                "test_requests.py::RequestsTestCase::test_DIGESTAUTH_WRONG_HTTP_401_GET",
+                "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_RETURNS_COOKIE",
+                "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_SETS_SESSION_COOKIES",
+                "test_requests.py::RequestsTestCase::test_DIGEST_STREAM",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_MIXED_PARAMS",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_PARAMS",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_HEAD",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_PUT",
+                "test_requests.py::RequestsTestCase::test_HTTP_302_ALLOW_REDIRECT_GET"
+              ],
+              "failed": [],
+              "elapsed_s": 0.6,
+              "exit_code": 0,
+              "tail": "..........                                                               [100%]\n=============================== warnings summary ===============================\nrequests/packages/urllib3/_collections.py:7\n  /tmp/forktrial-work/fork-6572025/requests/packages/urllib3/_collections.py:7: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import MutableMapping\n\nrequests/sessions.py:12\n  /tmp/forktrial-work/fork-6572025/requests/sessions.py:12: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import Mapping\n\ntest_requests.py::RequestsTestCase::test_BASICAUTH_TUPLE_HTTP_200_OK_GET\n  /tmp/forktrial-work/fork-6572025/requests/models.py:156: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpdju_q4bg/junit.xml ----------------\n10 passed, 3 warnings in 0.14s\n[2026-12-01 20:56:10,260] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "score": 83.3,
+            "p3_live": true
+          }
+        },
+        {
+          "strategy": "**Server Compatibility Testing Integration** Add a test case that verifies the `qop` parameter is quoted by simulating a mock server that rejects unquoted values. This ensures the fix is validated by test coverage, preventing regressions. The test would drive the implementation change, prioritizing robustness against edge-case server implementations.",
+          "edits": [
+            {
+              "file": "requests/utils.py",
+              "original": "def get_auth_from_url(url):\n    \"\"\"Given a url with authentication components, extract them into a tuple of\n    username,password.\"\"\"\n    if url:\n        parsed = urlparse(url)\n        return (parsed.username, parsed.password)\n    else:\n        return ('', '')\n",
+              "replacement": "def get_auth_from_url(url):\n    \"\"\"Given a url with authentication components, extract them into a tuple of\n    username,password.\"\"\"\n    if url:\n        parsed = urlparse(url)\n        return (parsed.username, parsed.password)\n    else:\n        return ('', '')\n"
+            },
+            {
+              "file": "requests/utils.py",
+              "original": "def parse_dict_header(value):\n    \"\"\"Parse lists of key, value pairs as described by RFC 2068 Section 2 and\n    convert them into a python dict:\n\n    >>> d = parse_dict_header('foo=\"is a fish\", bar=\"as well\"')\n    >>> type(d) is dict\n    True\n    >>> sorted(d.items())\n    [('bar', 'as well'), ('foo', 'is a fish')]\n\n    If there is no value for a key it will be `None`:\n\n    >>> parse_dict_header('key_without_value')\n    {'key_without_value': None}\n\n    To create a header from the :class:`dict` again, use the\n    :func:`dump_header` function.\n\n    :param value: a string with a dict header.\n    :return: :class:`dict`\n    \"\"\"\n    result = {}\n    for item in _parse_list_header(value):\n        if '=' not in item:\n            result[item] = None\n            continue\n        name, value = item.split('=', 1)\n        if value[:1] == value[-1:] == '\"':\n            value = unquote_header_value(value[1:-1])\n        result[name] = value\n    return result\n",
+              "replacement": "def parse_dict_header(value):\n    \"\"\"Parse lists of key, value pairs as described by RFC 2068 Section 2 and\n    convert them into a python dict:\n\n    >>> d = parse_dict_header('foo=\"is a fish\", bar=\"as well\"')\n    >>> type(d) is dict\n    True\n    >>> sorted(d.items())\n    [('bar', 'as well'), ('foo', 'is a fish')]\n\n    If there is no value for a key it will be `None`:\n\n    >>> parse_dict_header('key_without_value')\n    {'key_without_value': None}\n\n    To create a header from the :class:`dict` again, use the\n    :func:`dump_header` function.\n\n    :param value: a string with a dict header.\n    :return: :class:`dict`\n    \"\"\"\n    result = {}\n    for item in _parse_list_header(value):\n        if '=' not in item:\n            result[item] = None\n            continue\n        name, value = item.split('=', 1)\n        if value[:1] == value[-1:] == '\"':\n            value = unquote_header_value(value[1:-1])\n        result[name] = value\n    return result\n"
+            },
+            {
+              "file": "requests/packages/urllib3/util.py",
+              "original": "def make_headers(keep_alive=None, accept_encoding=None, user_agent=None,\n                 basic_auth=None, proxy_basic_auth=None):\n    \"\"\"\n    Shortcuts for generating request headers.\n\n    :param keep_alive:\n        If ``True``, adds 'connection: keep-alive' header.\n\n    :param accept_encoding:\n        Can be a boolean, list, or string.\n        ``True`` translates to 'gzip,deflate'.\n        List will get joined by comma.\n        String will be used as provided.\n\n    :param user_agent:\n        String representing the user-agent you want, such as\n        \"python-urllib3/0.6\"\n\n    :param basic_auth:\n        Colon-separated username:password string for 'authorization: basic ...'\n        auth header.\n\n    :param proxy_basic_auth:\n        Colon-separated username:password string for 'proxy-authorization: basic ...'\n        auth header.\n\n    Example: ::\n\n        >>> make_headers(keep_alive=True, user_agent=\"Batman/1.0\")\n        {'connection': 'keep-alive', 'user-agent': 'Batman/1.0'}\n        >>> make_headers(accept_encoding=True)\n        {'accept-encoding': 'gzip,deflate'}\n    \"\"\"\n    headers = {}\n    if accept_encoding:\n        if isinstance(accept_encoding, str):\n            pass\n        elif isinstance(accept_encoding, list):\n            accept_encoding = ','.join(accept_encoding)\n        else:\n            accept_encoding = 'gzip,deflate'\n        headers['accept-encoding'] = accept_encoding\n\n    if user_agent:\n        headers['user-agent'] = user_agent\n\n    if keep_alive:\n        headers['connection'] = 'keep-alive'\n\n    if basic_auth:\n        headers['authorization'] = 'Basic ' + \\\n            b64encode(six.b(basic_auth)).decode('utf-8')\n\n    if proxy_basic_auth:\n        headers['proxy-authorization'] = 'Basic ' + \\\n            b64encode(six.b(proxy_basic_auth)).decode('utf-8')\n\n    return headers\n",
+              "replacement": "def make_headers(keep_alive=None, accept_encoding=None, user_agent=None,\n                 basic_auth=None, proxy_basic_auth=None):\n    \"\"\"\n    Shortcuts for generating request headers.\n\n    :param keep_alive:\n        If ``True``, adds 'connection: keep-alive' header.\n\n    :param accept_encoding:\n        Can be a boolean, list, or string.\n        ``True`` translates to 'gzip,deflate'.\n        List will get joined by comma.\n        String will be used as provided.\n\n    :param user_agent:\n        String representing the user-agent you want, such as\n        \"python-urllib3/0.6\"\n\n    :param basic_auth:\n        Colon-separated username:password string for 'authorization: basic ...'\n        auth header.\n\n    :param proxy_basic_auth:\n        Colon-separated username:password string for 'proxy-authorization: basic ...'\n        auth header.\n\n    Example: ::\n\n        >>> make_headers(keep_alive=True, user_agent=\"Batman/1.0\")\n        {'connection': 'keep-alive', 'user-agent': 'Batman/1.0'}\n        >>> make_headers(accept_encoding=True)\n        {'accept-encoding': 'gzip,deflate'}\n    \"\"\"\n    headers = {}\n    if accept_encoding:\n        if isinstance(accept_encoding, str):\n            pass\n        elif isinstance(accept_encoding, list):\n            accept_encoding = ','.join(accept_encoding)\n        else:\n            accept_encoding = 'gzip,deflate'\n        headers['accept-encoding'] = accept_encoding\n\n    if user_agent:\n        headers['user-agent'] = user_agent\n\n    if keep_alive:\n        headers['connection'] = 'keep-alive'\n\n    if basic_auth:\n        headers['authorization'] = 'Basic ' + \\\n            b64encode(six.b(basic_auth)).decode('utf-8')\n\n    if proxy_basic_auth:\n        headers['proxy-authorization'] = 'Basic ' + \\\n            b64encode(six.b(proxy_basic_auth)).decode('utf-8')\n\n    return headers\n"
+            }
+          ],
+          "diff": "",
+          "evidence": {
+            "diff_present": true,
+            "diff": "",
+            "diff_scope": {
+              "files_changed": [],
+              "lines_added": 0,
+              "lines_removed": 0
+            },
+            "p1": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_ALTERNATIVE",
+                "test_requests.py::RequestsTestCase::test_cookie_sent_on_redirect",
+                "test_requests.py::RequestsTestCase::test_custom_content_type",
+                "test_requests.py::RequestsTestCase::test_params_are_merged_case_sensitive",
+                "test_requests.py::RequestsTestCase::test_user_agent_transfers"
+              ],
+              "failed": [
+                "test_requests.py::RequestsTestCase::test_DIGESTAUTH_QUOTES_QOP_VALUE"
+              ],
+              "elapsed_s": 1.8,
+              "exit_code": 1,
+              "tail": "tmp/forktrial-work/fork-3438921/requests/sessions.py:422: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PATCH request. Returns :class:`Response` object.\n\nrequests/sessions.py:432\n  /tmp/forktrial-work/fork-3438921/requests/sessions.py:432: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a DELETE request. Returns :class:`Response` object.\n\nrequests/sessions.py:12\n  /tmp/forktrial-work/fork-3438921/requests/sessions.py:12: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import Mapping\n\ntest_requests.py::RequestsTestCase::test_DIGESTAUTH_QUOTES_QOP_VALUE\n  /tmp/forktrial-work/fork-3438921/requests/models.py:156: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpbql6uai1/junit.xml ----------------\n=========================== short test summary info ============================\nFAILED test_requests.py::RequestsTestCase::test_DIGESTAUTH_QUOTES_QOP_VALUE\n1 failed, 5 passed, 21 warnings in 0.47s\n[2026-12-01 20:57:11,258] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "p2": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_BASICAUTH_TUPLE_HTTP_200_OK_GET",
+                "test_requests.py::RequestsTestCase::test_DIGESTAUTH_WRONG_HTTP_401_GET",
+                "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_RETURNS_COOKIE",
+                "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_SETS_SESSION_COOKIES",
+                "test_requests.py::RequestsTestCase::test_DIGEST_STREAM",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_MIXED_PARAMS",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_PARAMS",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_HEAD",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_PUT",
+                "test_requests.py::RequestsTestCase::test_HTTP_302_ALLOW_REDIRECT_GET"
+              ],
+              "failed": [],
+              "elapsed_s": 0.6,
+              "exit_code": 0,
+              "tail": "..........                                                               [100%]\n=============================== warnings summary ===============================\nrequests/packages/urllib3/_collections.py:7\n  /tmp/forktrial-work/fork-3438921/requests/packages/urllib3/_collections.py:7: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import MutableMapping\n\nrequests/sessions.py:12\n  /tmp/forktrial-work/fork-3438921/requests/sessions.py:12: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import Mapping\n\ntest_requests.py::RequestsTestCase::test_BASICAUTH_TUPLE_HTTP_200_OK_GET\n  /tmp/forktrial-work/fork-3438921/requests/models.py:156: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpktdz_frz/junit.xml ----------------\n10 passed, 3 warnings in 0.16s\n[2026-12-01 20:57:12,197] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "score": 83.3,
+            "p3_live": true
+          }
+        }
+      ],
+      "verdict": {
+        "decision": "abstain",
+        "picked_fork": null,
+        "reason": "no fork passed all failing tests without regression",
+        "best_score": 83.3
+      },
+      "wall_time_s": 126.0,
+      "total_cost_usd": 0.013112
+    },
+    {
+      "instance_id": "psf__requests-1921",
+      "repo": "psf/requests",
+      "base_commit": "3c88e520da24ae6f736929a750876e7654accc3d",
+      "spend": [
+        {
+          "agent": "planner",
+          "prompt_tokens": 259,
+          "completion_tokens": 1115,
+          "cost_usd": 0.00067181,
+          "model": "qwen/qwen3-32b"
+        },
+        {
+          "agent": "fork-0",
+          "prompt_tokens": 10910,
+          "completion_tokens": 384,
+          "cost_usd": 0.006031,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-1",
+          "prompt_tokens": 10911,
+          "completion_tokens": 933,
+          "cost_usd": 0.0068166,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-2",
+          "prompt_tokens": 10896,
+          "completion_tokens": 146,
+          "cost_usd": 0.0056286,
+          "model": "deepseek/deepseek-chat-v3.1"
+        }
+      ],
+      "fail_to_pass": [
+        "test_requests.py::RequestsTestCase::test_DIGESTAUTH_WRONG_HTTP_401_GET",
+        "test_requests.py::RequestsTestCase::test_POSTBIN_GET_POST_FILES",
+        "test_requests.py::RequestsTestCase::test_basicauth_with_netrc",
+        "test_requests.py::RequestsTestCase::test_cookie_persists_via_api",
+        "test_requests.py::RequestsTestCase::test_headers_on_session_with_None_are_not_sent",
+        "test_requests.py::RequestsTestCase::test_uppercase_scheme_redirect"
+      ],
+      "pass_to_pass_sample": [
+        "test_requests.py::RequestsTestCase::test_DIGESTAUTH_QUOTES_QOP_VALUE",
+        "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_RETURNS_COOKIE",
+        "test_requests.py::RequestsTestCase::test_DIGEST_STREAM",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_MIXED_PARAMS",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_PARAMS",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_HEAD",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_PUT",
+        "test_requests.py::RequestsTestCase::test_HTTP_302_ALLOW_REDIRECT_GET",
+        "test_requests.py::RequestsTestCase::test_POSTBIN_GET_POST_FILES_WITH_DATA",
+        "test_requests.py::RequestsTestCase::test_autoset_header_values_are_native"
+      ],
+      "strategies": [
+        "**Modify Header Merging Logic to Skip None Values** Change the code that merges session headers into the final request to explicitly filter out any key-value pairs where the value is `None`. This would align the behavior with the expectation that setting a header to `None` suppresses it, rather than injecting the literal string \"None\". By ensuring headers with `None` values are excluded at the merge step, the workaround of `del` becomes unnecessary, maintaining consistency with the documentation example.",
+        "**Add a Custom Header Container in Session to Treat None as Deletion** Replace the session's header storage with a subclass of `CaseInsensitiveDict` that overrides the `__setitem__` method to delete a key instead of assigning `None` as its value. This ensures that `session.headers['X'] = None` effectively removes the header. The approach leverages a domain-specific container to enforce the intended semantic meaning of `None` in the API, avoiding downstream string conversion issues.",
+        "**Update Documentation to Clarify Header Removal Requires Deletion** Remove the incorrect example from the docs and explicitly state that headers must be deleted (via `del session.headers[key]`) rather than set to `None`. This change would address the root cause of user confusion by correcting the documented behavior to match the current implementation. While not fixing the code itself, it resolves the immediate usability issue without altering existing workflows or edge cases."
+      ],
+      "p3_live_check": {
+        "live": true,
+        "passed": [
+          "test_requests.py::RequestsTestCase::test_DIGESTAUTH_WRONG_HTTP_401_GET",
+          "test_requests.py::RequestsTestCase::test_POSTBIN_GET_POST_FILES",
+          "test_requests.py::RequestsTestCase::test_basicauth_with_netrc",
+          "test_requests.py::RequestsTestCase::test_cookie_persists_via_api",
+          "test_requests.py::RequestsTestCase::test_uppercase_scheme_redirect"
+        ],
+        "failed": [
+          "test_requests.py::RequestsTestCase::test_headers_on_session_with_None_are_not_sent"
+        ],
+        "elapsed_s": 0.7,
+        "exit_code": 1
+      },
+      "forks": [
+        {
+          "strategy": "**Modify Header Merging Logic to Skip None Values** Change the code that merges session headers into the final request to explicitly filter out any key-value pairs where the value is `None`. This would align the behavior with the expectation that setting a header to `None` suppresses it, rather than injecting the literal string \"None\". By ensuring headers with `None` values are excluded at the merge step, the workaround of `del` becomes unnecessary, maintaining consistency with the documentation example.",
+          "edits": [
+            {
+              "file": "requests/sessions.py",
+              "original": "    # Remove keys that are set to None.\n    for (k, v) in request_setting.items():\n        if v is None:\n            del merged_setting[k]\n",
+              "replacement": "    # Remove keys that are set to None.\n    for (k, v) in request_setting.items():\n        if v is None:\n            del merged_setting[k]\n\n    # Remove keys with None values from session headers as well\n    for (k, v) in list(merged_setting.items()):\n        if v is None:\n            del merged_setting[k]\n"
+            },
+            {
+              "file": "requests/models.py",
+              "original": "    def prepare_headers(self, headers):\n        \"\"\"Prepares the given HTTP headers.\"\"\"\n\n        if headers:\n            self.headers = CaseInsensitiveDict((to_native_string(name), value) for name, value in headers.items())\n        else:\n            self.headers = CaseInsensitiveDict()\n",
+              "replacement": "    def prepare_headers(self, headers):\n        \"\"\"Prepares the given HTTP headers.\"\"\"\n\n        if headers:\n            # Filter out headers with None values\n            filtered_headers = {to_native_string(name): value for name, value in headers.items() if value is not None}\n            self.headers = CaseInsensitiveDict(filtered_headers)\n        else:\n            self.headers = CaseInsensitiveDict()\n"
+            }
+          ],
+          "diff": "diff --git a/requests/models.py b/requests/models.py\nindex cd232e68..d67672a6 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -391,7 +391,9 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n         \"\"\"Prepares the given HTTP headers.\"\"\"\n \n         if headers:\n-            self.headers = CaseInsensitiveDict((to_native_string(name), value) for name, value in headers.items())\n+            # Filter out headers with None values\n+            filtered_headers = {to_native_string(name): value for name, value in headers.items() if value is not None}\n+            self.headers = CaseInsensitiveDict(filtered_headers)\n         else:\n             self.headers = CaseInsensitiveDict()\n \ndiff --git a/requests/sessions.py b/requests/sessions.py\nindex a023e4ec..4a1f4d65 100644\n--- a/requests/sessions.py\n+++ b/requests/sessions.py\n@@ -59,6 +59,11 @@ def merge_setting(request_setting, session_setting, dict_class=OrderedDict):\n         if v is None:\n             del merged_setting[k]\n \n+    # Remove keys with None values from session headers as well\n+    for (k, v) in list(merged_setting.items()):\n+        if v is None:\n+            del merged_setting[k]\n+\n     return merged_setting\n \n \n",
+          "evidence": {
+            "diff_present": true,
+            "diff": "diff --git a/requests/models.py b/requests/models.py\nindex cd232e68..d67672a6 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -391,7 +391,9 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n         \"\"\"Prepares the given HTTP headers.\"\"\"\n \n         if headers:\n-            self.headers = CaseInsensitiveDict((to_native_string(name), value) for name, value in headers.items())\n+            # Filter out headers with None values\n+            filtered_headers = {to_native_string(name): value for name, value in headers.items() if value is not None}\n+            self.headers = CaseInsensitiveDict(filtered_headers)\n         else:\n             self.headers = CaseInsensitiveDict()\n \ndiff --git a/requests/sessions.py b/requests/sessions.py\nindex a023e4ec..4a1f4d65 100644\n--- a/requests/sessions.py\n+++ b/requests/sessions.py\n@@ -59,6 +59,11 @@ def merge_setting(request_setting, session_setting, dict_class=OrderedDict):\n         if v is None:\n             del merged_setting[k]\n \n+    # Remove keys with None values from session headers as well\n+    for (k, v) in list(merged_setting.items()):\n+        if v is None:\n+            del merged_setting[k]\n+\n     return merged_setting\n \n \n",
+            "diff_scope": {
+              "files_changed": [
+                "requests/models.py",
+                "requests/sessions.py"
+              ],
+              "lines_added": 8,
+              "lines_removed": 1
+            },
+            "p1": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_DIGESTAUTH_WRONG_HTTP_401_GET",
+                "test_requests.py::RequestsTestCase::test_POSTBIN_GET_POST_FILES",
+                "test_requests.py::RequestsTestCase::test_basicauth_with_netrc",
+                "test_requests.py::RequestsTestCase::test_cookie_persists_via_api",
+                "test_requests.py::RequestsTestCase::test_headers_on_session_with_None_are_not_sent",
+                "test_requests.py::RequestsTestCase::test_uppercase_scheme_redirect"
+              ],
+              "failed": [],
+              "elapsed_s": 0.8,
+              "exit_code": 0,
+              "tail": "/requests/sessions.py:441: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PUT request. Returns :class:`Response` object.\n\nrequests/sessions.py:451\n  /tmp/forktrial-work/fork-4285513/requests/sessions.py:451: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PATCH request. Returns :class:`Response` object.\n\nrequests/sessions.py:461\n  /tmp/forktrial-work/fork-4285513/requests/sessions.py:461: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a DELETE request. Returns :class:`Response` object.\n\nrequests/sessions.py:12\n  /tmp/forktrial-work/fork-4285513/requests/sessions.py:12: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import Mapping\n\ntest_requests.py::RequestsTestCase::test_DIGESTAUTH_WRONG_HTTP_401_GET\n  /tmp/forktrial-work/fork-4285513/requests/models.py:164: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpt97mc3e3/junit.xml ----------------\n6 passed, 21 warnings in 0.30s\n[2026-12-01 20:57:42,571] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "p2": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_DIGESTAUTH_QUOTES_QOP_VALUE",
+                "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_RETURNS_COOKIE",
+                "test_requests.py::RequestsTestCase::test_DIGEST_STREAM",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_MIXED_PARAMS",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_PARAMS",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_HEAD",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_PUT",
+                "test_requests.py::RequestsTestCase::test_HTTP_302_ALLOW_REDIRECT_GET",
+                "test_requests.py::RequestsTestCase::test_POSTBIN_GET_POST_FILES_WITH_DATA",
+                "test_requests.py::RequestsTestCase::test_autoset_header_values_are_native"
+              ],
+              "failed": [],
+              "elapsed_s": 0.9,
+              "exit_code": 0,
+              "tail": "..........                                                               [100%]\n=============================== warnings summary ===============================\nrequests/packages/urllib3/_collections.py:7\n  /tmp/forktrial-work/fork-4285513/requests/packages/urllib3/_collections.py:7: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import MutableMapping\n\nrequests/sessions.py:12\n  /tmp/forktrial-work/fork-4285513/requests/sessions.py:12: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import Mapping\n\ntest_requests.py::RequestsTestCase::test_DIGESTAUTH_QUOTES_QOP_VALUE\n  /tmp/forktrial-work/fork-4285513/requests/models.py:164: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpr5u_sv6_/junit.xml ----------------\n10 passed, 3 warnings in 0.28s\n[2026-12-01 20:57:43,561] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "score": 100.0,
+            "p3_live": true
+          }
+        },
+        {
+          "strategy": "**Add a Custom Header Container in Session to Treat None as Deletion** Replace the session's header storage with a subclass of `CaseInsensitiveDict` that overrides the `__setitem__` method to delete a key instead of assigning `None` as its value. This ensures that `session.headers['X'] = None` effectively removes the header. The approach leverages a domain-specific container to enforce the intended semantic meaning of `None` in the API, avoiding downstream string conversion issues.",
+          "edits": [
+            {
+              "file": "requests/structures.py",
+              "original": "class CaseInsensitiveDict(MutableMapping):\n    \"\"\"A case-insensitive ``dict``-like object.\n\n    Implements all methods and operations of\n    ``MutableMapping`` as well as dict's ``copy``. Also\n    provides ``lower_items``.\n\n    All keys are expected to be strings. The structure remembers the\n    case of the last key to be set, and ``iter(instance)``,\n    ``keys()``, ``items()``, ``iterkeys()``, and ``iteritems()``\n    will contain case-sensitive keys. However, querying and contains\n    testing is case insensitive::\n\n        cid = CaseInsensitiveDict()\n        cid['Accept'] = 'application/json'\n        cid['aCCEPT'] == 'application/json'  # True\n        list(cid) == ['Accept']  # True\n\n    For example, ``headers['content-encoding']`` will return the\n    value of a ``'Content-Encoding'`` header.\n\n    \"\"\"\n    def __init__(self, data=None, **kwargs):\n        self._store = OrderedDict()\n        if data is None:\n            data = {}\n        self.update(data, **kwargs)\n",
+              "replacement": "class CaseInsensitiveDict(MutableMapping):\n    \"\"\"A case-insensitive ``dict``-like object.\n\n    Implements all methods and operations of\n    ``MutableMapping`` as well as dict's ``copy``. Also\n    provides ``lower_items``.\n\n    All keys are expected to be strings. The structure remembers the\n    case of the last key to be set, and ``iter(instance)``,\n    ``keys()``, ``items()``, ``iterkeys()``, and ``iteritems()``\n    will contain case-sensitive keys. However, querying and contains\n    testing is case insensitive::\n\n        cid = CaseInsensitiveDict()\n        cid['Accept'] = 'application/json'\n        cid['aCCEPT'] == 'application/json'  # True\n        list(cid) == ['Accept']  # True\n\n    For example, ``headers['content-encoding']`` will return the\n    value of a ``'Content-Encoding'`` header.\n\n    \"\"\"\n    def __init__(self, data=None, **kwargs):\n        self._store = OrderedDict()\n        if data is None:\n            data = {}\n        self.update(data, **kwargs)\n\n    def __setitem__(self, key, value):\n        if value is None:\n            self.__delitem__(key)\n        else:\n            # Use the lowercased key for lookups, but store the actual\n            # key alongside the value.\n            self._store[key.lower()] = (key, value)\n"
+            },
+            {
+              "file": "requests/sessions.py",
+              "original": "        #: A case-insensitive dictionary of headers to be sent on each\n        #: :class:`Request <Request>` sent from this\n        #: :class:`Session <Session>`.\n        self.headers = default_headers()\n",
+              "replacement": "        #: A case-insensitive dictionary of headers to be sent on each\n        #: :class:`Request <Request>` sent from this\n        #: :class:`Session <Session>`.\n        self.headers = CaseInsensitiveDict(default_headers())\n"
+            },
+            {
+              "file": "requests/sessions.py",
+              "original": "        p.prepare(\n            method=request.method.upper(),\n            url=request.url,\n            files=request.files,\n            data=request.data,\n            headers=merge_setting(request.headers, self.headers, dict_class=CaseInsensitiveDict),\n            params=merge_setting(request.params, self.params),\n            auth=merge_setting(auth, self.auth),\n            cookies=merged_cookies,\n            hooks=merge_hooks(request.hooks, self.hooks),\n        )\n",
+              "replacement": "        p.prepare(\n            method=request.method.upper(),\n            url=request.url,\n            files=request.files,\n            data=request.data,\n            headers=merge_setting(request.headers, self.headers, dict_class=CaseInsensitiveDict),\n            params=merge_setting(request.params, self.params),\n            auth=merge_setting(auth, self.auth),\n            cookies=merged_cookies,\n            hooks=merge_hooks(request.hooks, self.hooks),\n        )\n"
+            }
+          ],
+          "diff": "",
+          "evidence": {
+            "diff_present": true,
+            "apply_error": "original snippet not found in requests/structures.py: 'class CaseInsensitiveDict(MutableMapping):\\n    \"\"\"A case-insensitive ``dict``-like object.\\n\\n    Implements all methods a'",
+            "score": 0.0,
+            "p3_live": true
+          }
+        },
+        {
+          "strategy": "**Update Documentation to Clarify Header Removal Requires Deletion** Remove the incorrect example from the docs and explicitly state that headers must be deleted (via `del session.headers[key]`) rather than set to `None`. This change would address the root cause of user confusion by correcting the documented behavior to match the current implementation. While not fixing the code itself, it resolves the immediate usability issue without altering existing workflows or edge cases.",
+          "edits": [],
+          "diff": "",
+          "evidence": {
+            "diff_present": false,
+            "diff_scope": {
+              "files_changed": [],
+              "lines_added": 0,
+              "lines_removed": 0
+            },
+            "apply_error": "no edits extracted from worker output",
+            "score": 0.0,
+            "p3_live": true
+          }
+        }
+      ],
+      "verdict": {
+        "decision": "pick",
+        "picked_fork": 0,
+        "reason": "highest evidence score; all failing tests pass, no regression",
+        "best_score": 100.0
+      },
+      "wall_time_s": 49.5,
+      "total_cost_usd": 0.019148
+    },
+    {
+      "instance_id": "psf__requests-2317",
+      "repo": "psf/requests",
+      "base_commit": "091991be0da19de9108dbe5e3752917fea3d7fdc",
+      "spend": [
+        {
+          "agent": "planner",
+          "prompt_tokens": 304,
+          "completion_tokens": 887,
+          "cost_usd": 0.00039416,
+          "model": "qwen/qwen3-32b"
+        },
+        {
+          "agent": "fork-0",
+          "prompt_tokens": 11181,
+          "completion_tokens": 105,
+          "cost_usd": 0.0057096,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-1",
+          "prompt_tokens": 11161,
+          "completion_tokens": 249,
+          "cost_usd": 0.00301528,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-2",
+          "prompt_tokens": 11172,
+          "completion_tokens": 99,
+          "cost_usd": 0.0056961,
+          "model": "deepseek/deepseek-chat-v3.1"
+        }
+      ],
+      "fail_to_pass": [
+        "test_requests.py::RequestsTestCase::test_HTTP_302_ALLOW_REDIRECT_GET",
+        "test_requests.py::RequestsTestCase::test_POSTBIN_GET_POST_FILES",
+        "test_requests.py::RequestsTestCase::test_POSTBIN_GET_POST_FILES_WITH_DATA",
+        "test_requests.py::RequestsTestCase::test_basicauth_with_netrc",
+        "test_requests.py::RequestsTestCase::test_json_param_post_content_type_works",
+        "test_requests.py::RequestsTestCase::test_manual_redirect_with_partial_body_read",
+        "test_requests.py::RequestsTestCase::test_requests_history_is_saved",
+        "test_requests.py::TestTimeout::test_encoded_methods"
+      ],
+      "pass_to_pass_sample": [
+        "test_requests.py::RequestsTestCase::test_BASICAUTH_TUPLE_HTTP_200_OK_GET",
+        "test_requests.py::RequestsTestCase::test_DIGESTAUTH_QUOTES_QOP_VALUE",
+        "test_requests.py::RequestsTestCase::test_DIGESTAUTH_WRONG_HTTP_401_GET",
+        "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_RETURNS_COOKIE",
+        "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_SETS_SESSION_COOKIES",
+        "test_requests.py::RequestsTestCase::test_DIGEST_HTTP_200_OK_GET",
+        "test_requests.py::RequestsTestCase::test_DIGEST_STREAM",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_ALTERNATIVE",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_MIXED_PARAMS",
+        "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_PARAMS"
+      ],
+      "strategies": [
+        "**Modify byte strings explicitly in requests**: Replace `method = builtin_str(method)` with a check that byte strings and and decode them using `method.decode('utf-8')` if needed. This ensures binary strings like `b'GET'` are correctly converted to `'GET'` without adding the `'b'` prefix, This approach directly addresses the root cause by handlinging with Python 3's string handling while maintaining backward compatibility.  Python 2.  6.",
+        "**Prevent encoding in neutronclient**: Modify the `safe_encode_list` function in neutronclient to skip encoding the `method` parameter. Since the issue stems from neutronclient converting `method` to a binary string, this change would stop the invalid `b'GET'` from being generated, preserving compatibility with requests' expectations. This shifts the problem upstream, by fixing the source of the incorrect input.",
+        "**Normalize input before passing to requests**: Add a validation step in the code where interfaces between neutronclient and requests to explicitly decode or convert any binary strings to standard strings. For example, check if `method` is a bytesbytes` object and decode it to a `str` using `.str(method, 'utf-8')`. This creates a clear boundary where inputs are sanitized, ensuring requests always receives a valid string regardless of upstream encoding practices."
+      ],
+      "p3_live_check": {
+        "live": true,
+        "passed": [
+          "test_requests.py::RequestsTestCase::test_HTTP_302_ALLOW_REDIRECT_GET",
+          "test_requests.py::RequestsTestCase::test_POSTBIN_GET_POST_FILES",
+          "test_requests.py::RequestsTestCase::test_POSTBIN_GET_POST_FILES_WITH_DATA",
+          "test_requests.py::RequestsTestCase::test_basicauth_with_netrc",
+          "test_requests.py::RequestsTestCase::test_json_param_post_content_type_works",
+          "test_requests.py::RequestsTestCase::test_manual_redirect_with_partial_body_read"
+        ],
+        "failed": [
+          "test_requests.py::RequestsTestCase::test_requests_history_is_saved",
+          "test_requests.py::TestTimeout::test_encoded_methods"
+        ],
+        "elapsed_s": 1.0,
+        "exit_code": 1
+      },
+      "forks": [
+        {
+          "strategy": "**Modify byte strings explicitly in requests**: Replace `method = builtin_str(method)` with a check that byte strings and and decode them using `method.decode('utf-8')` if needed. This ensures binary strings like `b'GET'` are correctly converted to `'GET'` without adding the `'b'` prefix, This approach directly addresses the root cause by handlinging with Python 3's string handling while maintaining backward compatibility.  Python 2.  6.",
+          "edits": [],
+          "diff": "",
+          "evidence": {
+            "diff_present": false,
+            "diff_scope": {
+              "files_changed": [],
+              "lines_added": 0,
+              "lines_removed": 0
+            },
+            "apply_error": "no edits extracted from worker output",
+            "score": 0.0,
+            "p3_live": true
+          }
+        },
+        {
+          "strategy": "**Prevent encoding in neutronclient**: Modify the `safe_encode_list` function in neutronclient to skip encoding the `method` parameter. Since the issue stems from neutronclient converting `method` to a binary string, this change would stop the invalid `b'GET'` from being generated, preserving compatibility with requests' expectations. This shifts the problem upstream, by fixing the source of the incorrect input.",
+          "edits": [
+            {
+              "file": "requests/sessions.py",
+              "original": "        method = builtin_str(method)\n\n        # Create the Request.\n        req = Request(\n            method = method.upper(),\n            url = url,\n            headers = headers,\n            files = files,\n            data = data or {},\n            json = json,\n            params = params or {},\n            auth = auth,\n            cookies = cookies,\n            hooks = hooks,\n        )\n",
+              "replacement": "        if isinstance(method, bytes):\n            method = method.decode('utf-8')\n        else:\n            method = builtin_str(method)\n\n        # Create the Request.\n        req = Request(\n            method = method.upper(),\n            url = url,\n            headers = headers,\n            files = files,\n            data = data or {},\n            json = json,\n            params = params or {},\n            auth = auth,\n            cookies = cookies,\n            hooks = hooks,\n        )\n"
+            }
+          ],
+          "diff": "diff --git a/requests/sessions.py b/requests/sessions.py\nindex d701ff2e..6f3a845f 100644\n--- a/requests/sessions.py\n+++ b/requests/sessions.py\n@@ -425,7 +425,10 @@ class Session(SessionRedirectMixin):\n             If Tuple, ('cert', 'key') pair.\n         \"\"\"\n \n-        method = builtin_str(method)\n+        if isinstance(method, bytes):\n+            method = method.decode('utf-8')\n+        else:\n+            method = builtin_str(method)\n \n         # Create the Request.\n         req = Request(\n",
+          "evidence": {
+            "diff_present": true,
+            "diff": "diff --git a/requests/sessions.py b/requests/sessions.py\nindex d701ff2e..6f3a845f 100644\n--- a/requests/sessions.py\n+++ b/requests/sessions.py\n@@ -425,7 +425,10 @@ class Session(SessionRedirectMixin):\n             If Tuple, ('cert', 'key') pair.\n         \"\"\"\n \n-        method = builtin_str(method)\n+        if isinstance(method, bytes):\n+            method = method.decode('utf-8')\n+        else:\n+            method = builtin_str(method)\n \n         # Create the Request.\n         req = Request(\n",
+            "diff_scope": {
+              "files_changed": [
+                "requests/sessions.py"
+              ],
+              "lines_added": 4,
+              "lines_removed": 1
+            },
+            "p1": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_HTTP_302_ALLOW_REDIRECT_GET",
+                "test_requests.py::RequestsTestCase::test_POSTBIN_GET_POST_FILES",
+                "test_requests.py::RequestsTestCase::test_POSTBIN_GET_POST_FILES_WITH_DATA",
+                "test_requests.py::RequestsTestCase::test_basicauth_with_netrc",
+                "test_requests.py::RequestsTestCase::test_json_param_post_content_type_works",
+                "test_requests.py::RequestsTestCase::test_manual_redirect_with_partial_body_read",
+                "test_requests.py::TestTimeout::test_encoded_methods"
+              ],
+              "failed": [
+                "test_requests.py::RequestsTestCase::test_requests_history_is_saved"
+              ],
+              "elapsed_s": 0.9,
+              "exit_code": 1,
+              "tail": "\"Sends a POST request. Returns :class:`Response` object.\n\nrequests/sessions.py:506\n  /tmp/forktrial-work/fork-6229122/requests/sessions.py:506: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PUT request. Returns :class:`Response` object.\n\nrequests/sessions.py:516\n  /tmp/forktrial-work/fork-6229122/requests/sessions.py:516: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PATCH request. Returns :class:`Response` object.\n\nrequests/sessions.py:526\n  /tmp/forktrial-work/fork-6229122/requests/sessions.py:526: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a DELETE request. Returns :class:`Response` object.\n\ntest_requests.py::RequestsTestCase::test_HTTP_302_ALLOW_REDIRECT_GET\n  /tmp/forktrial-work/fork-6229122/requests/models.py:169: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmp6lm9o6pa/junit.xml ----------------\n=========================== short test summary info ============================\nFAILED test_requests.py::RequestsTestCase::test_requests_history_is_saved - r...\n1 failed, 7 passed, 22 warnings in 0.50s\n[2026-12-01 20:58:44,571] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "p2": {
+              "passed": [
+                "test_requests.py::RequestsTestCase::test_BASICAUTH_TUPLE_HTTP_200_OK_GET",
+                "test_requests.py::RequestsTestCase::test_DIGESTAUTH_QUOTES_QOP_VALUE",
+                "test_requests.py::RequestsTestCase::test_DIGESTAUTH_WRONG_HTTP_401_GET",
+                "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_RETURNS_COOKIE",
+                "test_requests.py::RequestsTestCase::test_DIGEST_AUTH_SETS_SESSION_COOKIES",
+                "test_requests.py::RequestsTestCase::test_DIGEST_HTTP_200_OK_GET",
+                "test_requests.py::RequestsTestCase::test_DIGEST_STREAM",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_ALTERNATIVE",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_MIXED_PARAMS",
+                "test_requests.py::RequestsTestCase::test_HTTP_200_OK_GET_WITH_PARAMS"
+              ],
+              "failed": [],
+              "elapsed_s": 0.7,
+              "exit_code": 0,
+              "tail": "..........                                                               [100%]\n=============================== warnings summary ===============================\nrequests/packages/urllib3/_collections.py:1\nrequests/packages/urllib3/_collections.py:1\n  /tmp/forktrial-work/fork-6229122/requests/packages/urllib3/_collections.py:1: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import Mapping, MutableMapping\n\ntest_requests.py::RequestsTestCase::test_BASICAUTH_TUPLE_HTTP_200_OK_GET\n  /tmp/forktrial-work/fork-6229122/requests/models.py:169: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpwkv_9lrl/junit.xml ----------------\n10 passed, 3 warnings in 0.28s\n[2026-12-01 20:58:45,456] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "score": 87.5,
+            "p3_live": true
+          }
+        },
+        {
+          "strategy": "**Normalize input before passing to requests**: Add a validation step in the code where interfaces between neutronclient and requests to explicitly decode or convert any binary strings to standard strings. For example, check if `method` is a bytesbytes` object and decode it to a `str` using `.str(method, 'utf-8')`. This creates a clear boundary where inputs are sanitized, ensuring requests always receives a valid string regardless of upstream encoding practices.",
+          "edits": [],
+          "diff": "",
+          "evidence": {
+            "diff_present": false,
+            "diff_scope": {
+              "files_changed": [],
+              "lines_added": 0,
+              "lines_removed": 0
+            },
+            "apply_error": "no edits extracted from worker output",
+            "score": 0.0,
+            "p3_live": true
+          }
+        }
+      ],
+      "verdict": {
+        "decision": "abstain",
+        "picked_fork": null,
+        "reason": "no fork passed all failing tests without regression",
+        "best_score": 87.5
+      },
+      "wall_time_s": 49.2,
+      "total_cost_usd": 0.014815
+    },
+    {
+      "instance_id": "psf__requests-2931",
+      "repo": "psf/requests",
+      "base_commit": "5f7a3a74aab1625c2bb65f643197ee885e3da576",
+      "spend": [
+        {
+          "agent": "planner",
+          "prompt_tokens": 170,
+          "completion_tokens": 686,
+          "cost_usd": 0.00020568,
+          "model": "qwen/qwen3-32b"
+        },
+        {
+          "agent": "fork-0",
+          "prompt_tokens": 12503,
+          "completion_tokens": 354,
+          "cost_usd": 0.00345053,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-1",
+          "prompt_tokens": 12504,
+          "completion_tokens": 857,
+          "cost_usd": 0.0074991,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-2",
+          "prompt_tokens": 12515,
+          "completion_tokens": 653,
+          "cost_usd": 0.00372606,
+          "model": "deepseek/deepseek-chat-v3.1"
+        }
+      ],
+      "fail_to_pass": [
+        "test_requests.py::TestRequests::test_binary_put"
+      ],
+      "pass_to_pass_sample": [
+        "test_requests.py::TestRequests::test_entry_points",
+        "test_requests.py::TestRequests::test_invalid_url",
+        "test_requests.py::TestRequests::test_basic_building",
+        "test_requests.py::TestRequests::test_path_is_not_double_encoded",
+        "test_requests.py::TestRequests::test_params_are_added_before_fragment",
+        "test_requests.py::TestRequests::test_params_original_order_is_preserved_by_default",
+        "test_requests.py::TestRequests::test_params_bytes_are_encoded",
+        "test_requests.py::TestRequests::test_connection_error_invalid_domain",
+        "test_requests.py::TestRequests::test_connection_error_invalid_port",
+        "test_requests.py::TestRequests::test_LocationParseError"
+      ],
+      "strategies": [
+        "**Type Check Bypass**: Modify `to_native_string` to skip conversion when the input is already `bytes`. This avoids unnecessary decoding of binary payloads, preserving compatibility with Python 3's strict bytes/str distinction and preventing errors when users explicitly pass encoded data.",
+        "**Encoding Preservation**: Replace `to_native_string` usage with a custom handler that decodes `bytes` to `str` using UTF-8 before conversion. This ensures binary payloads are interpreted as text, aligning with the library's historical behavior while respecting explicit user encoding choices.",
+        "**Data Handling Refactor**: Decouple binary and string data paths in the request logic. Route `bytes` payloads directly to the underlying HTTP library (e.g., urllib3) without invoking `to_native_string`, while retaining the function only for string-based data. This enforces type-specific handling and avoids cross-type assumptions."
+      ],
+      "p3_live_check": {
+        "live": true,
+        "passed": [],
+        "failed": [
+          "test_requests.py::TestRequests::test_binary_put"
+        ],
+        "elapsed_s": 1.8,
+        "exit_code": 1
+      },
+      "forks": [
+        {
+          "strategy": "**Type Check Bypass**: Modify `to_native_string` to skip conversion when the input is already `bytes`. This avoids unnecessary decoding of binary payloads, preserving compatibility with Python 3's strict bytes/str distinction and preventing errors when users explicitly pass encoded data.",
+          "edits": [
+            {
+              "file": "requests/utils.py",
+              "original": "def to_native_string(string, encoding='ascii'):\n    \"\"\"\n    Given a string object, regardless of type, returns a representation of that\n    string in the native string type, encoding and decoding where necessary.\n    This assumes ASCII unless told otherwise.\n    \"\"\"\n    out = None\n\n    if isinstance(string, builtin_str):\n        out = string\n    else:\n        if is_py2:\n            out = string.encode(encoding)\n        else:\n            out = string.decode(encoding)\n\n    return out\n",
+              "replacement": "def to_native_string(string, encoding='ascii'):\n    \"\"\"\n    Given a string object, regardless of type, returns a representation of that\n    string in the native string type, encoding and decoding where necessary.\n    This assumes ASCII unless told otherwise.\n    \"\"\"\n    out = None\n\n    if isinstance(string, builtin_str):\n        out = string\n    elif isinstance(string, bytes):\n        out = string\n    else:\n        if is_py2:\n            out = string.encode(encoding)\n        else:\n            out = string.decode(encoding)\n\n    return out\n"
+            },
+            {
+              "file": "requests/models.py",
+              "original": "        if isinstance(data, (str, bytes)):\n            return to_native_string(data)\n        elif hasattr(data, 'read'):\n            return data\n        elif hasattr(data, '__iter__'):\n",
+              "replacement": "        if isinstance(data, bytes):\n            return data\n        elif isinstance(data, str):\n            return to_native_string(data)\n        elif hasattr(data, 'read'):\n            return data\n        elif hasattr(data, '__iter__'):\n"
+            }
+          ],
+          "diff": "diff --git a/requests/models.py b/requests/models.py\nindex 9c624d3c..157e2b54 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -80,7 +80,9 @@ class RequestEncodingMixin(object):\n         if parameters are supplied as a dict.\n         \"\"\"\n \n-        if isinstance(data, (str, bytes)):\n+        if isinstance(data, bytes):\n+            return data\n+        elif isinstance(data, str):\n             return to_native_string(data)\n         elif hasattr(data, 'read'):\n             return data\ndiff --git a/requests/utils.py b/requests/utils.py\nindex 132cd2b5..5979ae4b 100644\n--- a/requests/utils.py\n+++ b/requests/utils.py\n@@ -693,6 +693,8 @@ def to_native_string(string, encoding='ascii'):\n \n     if isinstance(string, builtin_str):\n         out = string\n+    elif isinstance(string, bytes):\n+        out = string\n     else:\n         if is_py2:\n             out = string.encode(encoding)\n",
+          "evidence": {
+            "diff_present": true,
+            "diff": "diff --git a/requests/models.py b/requests/models.py\nindex 9c624d3c..157e2b54 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -80,7 +80,9 @@ class RequestEncodingMixin(object):\n         if parameters are supplied as a dict.\n         \"\"\"\n \n-        if isinstance(data, (str, bytes)):\n+        if isinstance(data, bytes):\n+            return data\n+        elif isinstance(data, str):\n             return to_native_string(data)\n         elif hasattr(data, 'read'):\n             return data\ndiff --git a/requests/utils.py b/requests/utils.py\nindex 132cd2b5..5979ae4b 100644\n--- a/requests/utils.py\n+++ b/requests/utils.py\n@@ -693,6 +693,8 @@ def to_native_string(string, encoding='ascii'):\n \n     if isinstance(string, builtin_str):\n         out = string\n+    elif isinstance(string, bytes):\n+        out = string\n     else:\n         if is_py2:\n             out = string.encode(encoding)\n",
+            "diff_scope": {
+              "files_changed": [
+                "requests/models.py",
+                "requests/utils.py"
+              ],
+              "lines_added": 5,
+              "lines_removed": 1
+            },
+            "p1": {
+              "passed": [
+                "test_requests.py::TestRequests::test_binary_put"
+              ],
+              "failed": [],
+              "elapsed_s": 0.7,
+              "exit_code": 0,
+              "tail": "ds a HEAD request. Returns :class:`Response` object.\n\nrequests/sessions.py:503\n  /tmp/forktrial-work/fork-3452416/requests/sessions.py:503: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a POST request. Returns :class:`Response` object.\n\nrequests/sessions.py:514\n  /tmp/forktrial-work/fork-3452416/requests/sessions.py:514: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PUT request. Returns :class:`Response` object.\n\nrequests/sessions.py:524\n  /tmp/forktrial-work/fork-3452416/requests/sessions.py:524: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PATCH request. Returns :class:`Response` object.\n\nrequests/sessions.py:534\n  /tmp/forktrial-work/fork-3452416/requests/sessions.py:534: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a DELETE request. Returns :class:`Response` object.\n\ntest_requests.py::TestRequests::test_binary_put\n  /tmp/forktrial-work/fork-3452416/requests/models.py:170: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpos3qmskn/junit.xml ----------------\n1 passed, 22 warnings in 0.27s\n[2026-12-01 20:59:39,361] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "p2": {
+              "passed": [
+                "test_requests.py::TestRequests::test_entry_points",
+                "test_requests.py::TestRequests::test_invalid_url",
+                "test_requests.py::TestRequests::test_basic_building",
+                "test_requests.py::TestRequests::test_path_is_not_double_encoded",
+                "test_requests.py::TestRequests::test_params_are_added_before_fragment",
+                "test_requests.py::TestRequests::test_params_original_order_is_preserved_by_default",
+                "test_requests.py::TestRequests::test_connection_error_invalid_domain",
+                "test_requests.py::TestRequests::test_connection_error_invalid_port",
+                "test_requests.py::TestRequests::test_LocationParseError"
+              ],
+              "failed": [
+                "test_requests.py::TestRequests::test_params_bytes_are_encoded"
+              ],
+              "elapsed_s": 0.7,
+              "exit_code": 1,
+              "tail": "x str and non-str arguments\")\nE               TypeError: Cannot mix str and non-str arguments\n\n/home/hatch/.local/share/uv/python/cpython-3.9-linux-x86_64-gnu/lib/python3.9/urllib/parse.py:134: TypeError\n=============================== warnings summary ===============================\nrequests/packages/urllib3/_collections.py:2\nrequests/packages/urllib3/_collections.py:2\n  /tmp/forktrial-work/fork-3452416/requests/packages/urllib3/_collections.py:2: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import Mapping, MutableMapping\n\ntest_requests.py::TestRequests::test_invalid_url\n  /tmp/forktrial-work/fork-3452416/requests/models.py:170: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpszl_y4bk/junit.xml ----------------\n=========================== short test summary info ============================\nFAILED test_requests.py::TestRequests::test_params_bytes_are_encoded - TypeEr...\n1 failed, 9 passed, 3 warnings in 0.21s\n[2026-12-01 20:59:40,081] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "score": 50.0,
+            "p3_live": true
+          }
+        },
+        {
+          "strategy": "**Encoding Preservation**: Replace `to_native_string` usage with a custom handler that decodes `bytes` to `str` using UTF-8 before conversion. This ensures binary payloads are interpreted as text, aligning with the library's historical behavior while respecting explicit user encoding choices.",
+          "edits": [
+            {
+              "file": "requests/models.py",
+              "original": "    @staticmethod\n    def _encode_params(data):\n        \"\"\"Encode parameters in a piece of data.\n\n        Will successfully encode parameters when passed as a dict or a list of\n        2-tuples. Order is retained if data is a list of 2-tuples but arbitrary\n        if parameters are supplied as a dict.\n        \"\"\"\n\n        if isinstance(data, (str, bytes)):\n            return to_native_string(data)\n        elif hasattr(data, 'read'):\n            return data\n        elif hasattr(data, '__iter__'):\n            result = []\n            for k, vs in to_key_val_list(data):\n                if isinstance(vs, basestring) or not hasattr(vs, '__iter__'):\n                    vs = [vs]\n                for v in vs:\n                    if v is not None:\n                        result.append(\n                            (k.encode('utf-8') if isinstance(k, str) else k,\n                             v.encode('utf-8') if isinstance(v, str) else v))\n            return urlencode(result, doseq=True)\n        else:\n            return data\n",
+              "replacement": "    @staticmethod\n    def _encode_params(data):\n        \"\"\"Encode parameters in a piece of data.\n\n        Will successfully encode parameters when passed as a dict or a list of\n        2-tuples. Order is retained if data is a list of 2-tuples but arbitrary\n        if parameters are supplied as a dict.\n        \"\"\"\n\n        if isinstance(data, (str, bytes)):\n            if isinstance(data, bytes):\n                data = data.decode('utf-8')\n            return to_native_string(data)\n        elif hasattr(data, 'read'):\n            return data\n        elif hasattr(data, '__iter__'):\n            result = []\n            for k, vs in to_key_val_list(data):\n                if isinstance(vs, basestring) or not hasattr(vs, '__iter__'):\n                    vs = [vs]\n                for v in vs:\n                    if v is not None:\n                        result.append(\n                            (k.encode('utf-8') if isinstance(k, str) else k,\n                             v.encode('utf-8') if isinstance(v, str) else v))\n            return urlencode(result, doseq=True)\n        else:\n            return data\n"
+            },
+            {
+              "file": "requests/utils.py",
+              "original": "def to_native_string(string, encoding='ascii'):\n    \"\"\"\n    Given a string object, regardless of type, returns a representation of that\n    string in the native string type, encoding and decoding where necessary.\n    This assumes ASCII unless told otherwise.\n    \"\"\"\n    out = None\n\n    if isinstance(string, builtin_str):\n        out = string\n    else:\n        if is_py2:\n            out = string.encode(encoding)\n        else:\n            out = string.decode(encoding)\n\n    return out\n",
+              "replacement": "def to_native_string(string, encoding='ascii'):\n    \"\"\"\n    Given a string object, regardless of type, returns a representation of that\n    string in the native string type, encoding and decoding where necessary.\n    This assumes ASCII unless told otherwise.\n    \"\"\"\n    out = None\n\n    if isinstance(string, builtin_str):\n        out = string\n    else:\n        if is_py2:\n            out = string.encode(encoding)\n        else:\n            # Handle bytes by decoding with UTF-8 first to preserve binary data\n            if isinstance(string, bytes):\n                string = string.decode('utf-8')\n            out = string.decode(encoding)\n\n    return out\n"
+            }
+          ],
+          "diff": "diff --git a/requests/models.py b/requests/models.py\nindex 9c624d3c..82da8ef2 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -81,6 +81,8 @@ class RequestEncodingMixin(object):\n         \"\"\"\n \n         if isinstance(data, (str, bytes)):\n+            if isinstance(data, bytes):\n+                data = data.decode('utf-8')\n             return to_native_string(data)\n         elif hasattr(data, 'read'):\n             return data\ndiff --git a/requests/utils.py b/requests/utils.py\nindex 132cd2b5..c2ad0290 100644\n--- a/requests/utils.py\n+++ b/requests/utils.py\n@@ -697,6 +697,9 @@ def to_native_string(string, encoding='ascii'):\n         if is_py2:\n             out = string.encode(encoding)\n         else:\n+            # Handle bytes by decoding with UTF-8 first to preserve binary data\n+            if isinstance(string, bytes):\n+                string = string.decode('utf-8')\n             out = string.decode(encoding)\n \n     return out\n",
+          "evidence": {
+            "diff_present": true,
+            "diff": "diff --git a/requests/models.py b/requests/models.py\nindex 9c624d3c..82da8ef2 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -81,6 +81,8 @@ class RequestEncodingMixin(object):\n         \"\"\"\n \n         if isinstance(data, (str, bytes)):\n+            if isinstance(data, bytes):\n+                data = data.decode('utf-8')\n             return to_native_string(data)\n         elif hasattr(data, 'read'):\n             return data\ndiff --git a/requests/utils.py b/requests/utils.py\nindex 132cd2b5..c2ad0290 100644\n--- a/requests/utils.py\n+++ b/requests/utils.py\n@@ -697,6 +697,9 @@ def to_native_string(string, encoding='ascii'):\n         if is_py2:\n             out = string.encode(encoding)\n         else:\n+            # Handle bytes by decoding with UTF-8 first to preserve binary data\n+            if isinstance(string, bytes):\n+                string = string.decode('utf-8')\n             out = string.decode(encoding)\n \n     return out\n",
+            "diff_scope": {
+              "files_changed": [
+                "requests/models.py",
+                "requests/utils.py"
+              ],
+              "lines_added": 5,
+              "lines_removed": 0
+            },
+            "p1": {
+              "passed": [],
+              "failed": [
+                "test_requests.py::TestRequests::test_binary_put"
+              ],
+              "elapsed_s": 0.8,
+              "exit_code": 1,
+              "tail": "valid escape sequence \\*\n    \"\"\"Sends a POST request. Returns :class:`Response` object.\n\nrequests/sessions.py:514\n  /tmp/forktrial-work/fork-6412820/requests/sessions.py:514: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PUT request. Returns :class:`Response` object.\n\nrequests/sessions.py:524\n  /tmp/forktrial-work/fork-6412820/requests/sessions.py:524: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PATCH request. Returns :class:`Response` object.\n\nrequests/sessions.py:534\n  /tmp/forktrial-work/fork-6412820/requests/sessions.py:534: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a DELETE request. Returns :class:`Response` object.\n\ntest_requests.py::TestRequests::test_binary_put\n  /tmp/forktrial-work/fork-6412820/requests/models.py:170: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpg59p_vbu/junit.xml ----------------\n=========================== short test summary info ============================\nFAILED test_requests.py::TestRequests::test_binary_put - AssertionError: asse...\n1 failed, 22 warnings in 0.40s\n[2026-12-01 20:59:53,329] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "p2": {
+              "passed": [
+                "test_requests.py::TestRequests::test_entry_points",
+                "test_requests.py::TestRequests::test_invalid_url",
+                "test_requests.py::TestRequests::test_basic_building",
+                "test_requests.py::TestRequests::test_path_is_not_double_encoded",
+                "test_requests.py::TestRequests::test_params_are_added_before_fragment",
+                "test_requests.py::TestRequests::test_params_original_order_is_preserved_by_default",
+                "test_requests.py::TestRequests::test_params_bytes_are_encoded",
+                "test_requests.py::TestRequests::test_connection_error_invalid_domain",
+                "test_requests.py::TestRequests::test_connection_error_invalid_port",
+                "test_requests.py::TestRequests::test_LocationParseError"
+              ],
+              "failed": [],
+              "elapsed_s": 0.5,
+              "exit_code": 0,
+              "tail": "..........                                                               [100%]\n=============================== warnings summary ===============================\nrequests/packages/urllib3/_collections.py:2\nrequests/packages/urllib3/_collections.py:2\n  /tmp/forktrial-work/fork-6412820/requests/packages/urllib3/_collections.py:2: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import Mapping, MutableMapping\n\ntest_requests.py::TestRequests::test_invalid_url\n  /tmp/forktrial-work/fork-6412820/requests/models.py:170: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpuaxjxg5j/junit.xml ----------------\n10 passed, 3 warnings in 0.10s\n[2026-12-01 20:59:54,181] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "score": 0.0,
+            "p3_live": true
+          }
+        },
+        {
+          "strategy": "**Data Handling Refactor**: Decouple binary and string data paths in the request logic. Route `bytes` payloads directly to the underlying HTTP library (e.g., urllib3) without invoking `to_native_string`, while retaining the function only for string-based data. This enforces type-specific handling and avoids cross-type assumptions.",
+          "edits": [
+            {
+              "file": "requests/models.py",
+              "original": "    @staticmethod\n    def _encode_params(data):\n        \"\"\"Encode parameters in a piece of data.\n\n        Will successfully encode parameters when passed as a dict or a list of\n        2-tuples. Order is retained if data is a list of 2-tuples but arbitrary\n        if parameters are supplied as a dict.\n        \"\"\"\n\n        if isinstance(data, (str, bytes)):\n            return to_native_string(data)\n        elif hasattr(data, 'read'):\n            return data\n        elif hasattr(data, '__iter__'):\n            result = []\n            for k, vs in to_key_val_list(data):\n                if isinstance(vs, basestring) or not hasattr(vs, '__iter__'):\n                    vs = [vs]\n                for v in vs:\n                    if v is not None:\n                        result.append(\n                            (k.encode('utf-8') if isinstance(k, str) else k,\n                             v.encode('utf-8') if isinstance(v, str) else v))\n            return urlencode(result, doseq=True)\n        else:\n            return data\n",
+              "replacement": "    @staticmethod\n    def _encode_params(data):\n        \"\"\"Encode parameters in a piece of data.\n\n        Will successfully encode parameters when passed as a dict or a list of\n        2-tuples. Order is retained if data is a list of 2-tuples but arbitrary\n        if parameters are supplied as a dict.\n        \"\"\"\n\n        if isinstance(data, str):\n            return to_native_string(data)\n        elif isinstance(data, bytes):\n            return data\n        elif hasattr(data, 'read'):\n            return data\n        elif hasattr(data, '__iter__'):\n            result = []\n            for k, vs in to_key_val_list(data):\n                if isinstance(vs, basestring) or not hasattr(vs, '__iter__'):\n                    vs = [vs]\n                for v in vs:\n                    if v is not None:\n                        result.append(\n                            (k.encode('utf-8') if isinstance(k, str) else k,\n                             v.encode('utf-8') if isinstance(v, str) else v))\n            return urlencode(result, doseq=True)\n        else:\n            return data\n"
+            },
+            {
+              "file": "requests/models.py",
+              "original": "            if data:\n                    body = self._encode_params(data)\n                    if isinstance(data, basestring) or hasattr(data, 'read'):\n                        content_type = None\n                    else:\n                        content_type = 'application/x-www-form-urlencoded'\n",
+              "replacement": "            if data:\n                    body = self._encode_params(data)\n                    if isinstance(data, (basestring, bytes)) or hasattr(data, 'read'):\n                        content_type = None\n                    else:\n                        content_type = 'application/x-www-form-urlencoded'\n"
+            }
+          ],
+          "diff": "diff --git a/requests/models.py b/requests/models.py\nindex 9c624d3c..c26c2df6 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -80,8 +80,10 @@ class RequestEncodingMixin(object):\n         if parameters are supplied as a dict.\n         \"\"\"\n \n-        if isinstance(data, (str, bytes)):\n+        if isinstance(data, str):\n             return to_native_string(data)\n+        elif isinstance(data, bytes):\n+            return data\n         elif hasattr(data, 'read'):\n             return data\n         elif hasattr(data, '__iter__'):\n@@ -445,7 +447,7 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n             else:\n                 if data:\n                     body = self._encode_params(data)\n-                    if isinstance(data, basestring) or hasattr(data, 'read'):\n+                    if isinstance(data, (basestring, bytes)) or hasattr(data, 'read'):\n                         content_type = None\n                     else:\n                         content_type = 'application/x-www-form-urlencoded'\n",
+          "evidence": {
+            "diff_present": true,
+            "diff": "diff --git a/requests/models.py b/requests/models.py\nindex 9c624d3c..c26c2df6 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -80,8 +80,10 @@ class RequestEncodingMixin(object):\n         if parameters are supplied as a dict.\n         \"\"\"\n \n-        if isinstance(data, (str, bytes)):\n+        if isinstance(data, str):\n             return to_native_string(data)\n+        elif isinstance(data, bytes):\n+            return data\n         elif hasattr(data, 'read'):\n             return data\n         elif hasattr(data, '__iter__'):\n@@ -445,7 +447,7 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n             else:\n                 if data:\n                     body = self._encode_params(data)\n-                    if isinstance(data, basestring) or hasattr(data, 'read'):\n+                    if isinstance(data, (basestring, bytes)) or hasattr(data, 'read'):\n                         content_type = None\n                     else:\n                         content_type = 'application/x-www-form-urlencoded'\n",
+            "diff_scope": {
+              "files_changed": [
+                "requests/models.py"
+              ],
+              "lines_added": 4,
+              "lines_removed": 2
+            },
+            "p1": {
+              "passed": [
+                "test_requests.py::TestRequests::test_binary_put"
+              ],
+              "failed": [],
+              "elapsed_s": 0.7,
+              "exit_code": 0,
+              "tail": "ds a HEAD request. Returns :class:`Response` object.\n\nrequests/sessions.py:503\n  /tmp/forktrial-work/fork-7675754/requests/sessions.py:503: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a POST request. Returns :class:`Response` object.\n\nrequests/sessions.py:514\n  /tmp/forktrial-work/fork-7675754/requests/sessions.py:514: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PUT request. Returns :class:`Response` object.\n\nrequests/sessions.py:524\n  /tmp/forktrial-work/fork-7675754/requests/sessions.py:524: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a PATCH request. Returns :class:`Response` object.\n\nrequests/sessions.py:534\n  /tmp/forktrial-work/fork-7675754/requests/sessions.py:534: DeprecationWarning: invalid escape sequence \\*\n    \"\"\"Sends a DELETE request. Returns :class:`Response` object.\n\ntest_requests.py::TestRequests::test_binary_put\n  /tmp/forktrial-work/fork-7675754/requests/models.py:170: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmpkv2tm16i/junit.xml ----------------\n1 passed, 22 warnings in 0.28s\n[2026-12-01 21:00:27,730] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "p2": {
+              "passed": [
+                "test_requests.py::TestRequests::test_entry_points",
+                "test_requests.py::TestRequests::test_invalid_url",
+                "test_requests.py::TestRequests::test_basic_building",
+                "test_requests.py::TestRequests::test_path_is_not_double_encoded",
+                "test_requests.py::TestRequests::test_params_are_added_before_fragment",
+                "test_requests.py::TestRequests::test_params_original_order_is_preserved_by_default",
+                "test_requests.py::TestRequests::test_connection_error_invalid_domain",
+                "test_requests.py::TestRequests::test_connection_error_invalid_port",
+                "test_requests.py::TestRequests::test_LocationParseError"
+              ],
+              "failed": [
+                "test_requests.py::TestRequests::test_params_bytes_are_encoded"
+              ],
+              "elapsed_s": 0.7,
+              "exit_code": 1,
+              "tail": "x str and non-str arguments\")\nE               TypeError: Cannot mix str and non-str arguments\n\n/home/hatch/.local/share/uv/python/cpython-3.9-linux-x86_64-gnu/lib/python3.9/urllib/parse.py:134: TypeError\n=============================== warnings summary ===============================\nrequests/packages/urllib3/_collections.py:2\nrequests/packages/urllib3/_collections.py:2\n  /tmp/forktrial-work/fork-7675754/requests/packages/urllib3/_collections.py:2: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    from collections import Mapping, MutableMapping\n\ntest_requests.py::TestRequests::test_invalid_url\n  /tmp/forktrial-work/fork-7675754/requests/models.py:170: DeprecationWarning: Using or importing the ABCs from 'collections' instead of from 'collections.abc' is deprecated since Python 3.3, and in 3.10 it will stop working\n    if isinstance(hook, collections.Callable):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n---------------- generated xml file: /tmp/tmprrm7y1tp/junit.xml ----------------\n=========================== short test summary info ============================\nFAILED test_requests.py::TestRequests::test_params_bytes_are_encoded - TypeEr...\n1 failed, 9 passed, 3 warnings in 0.26s\n[2026-12-01 21:00:28,437] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "score": 50.0,
+            "p3_live": true
+          }
+        }
+      ],
+      "verdict": {
+        "decision": "abstain",
+        "picked_fork": null,
+        "reason": "no fork passed all failing tests without regression",
+        "best_score": 50.0
+      },
+      "wall_time_s": 97.3,
+      "total_cost_usd": 0.014881
+    },
+    {
+      "instance_id": "psf__requests-5414",
+      "repo": "psf/requests",
+      "base_commit": "39d0fdd9096f7dceccbc8f82e1eda7dd64717a8e",
+      "spend": [
+        {
+          "agent": "planner",
+          "prompt_tokens": 544,
+          "completion_tokens": 867,
+          "cost_usd": 0.00028628,
+          "model": "qwen/qwen3-32b"
+        },
+        {
+          "agent": "fork-0",
+          "prompt_tokens": 8727,
+          "completion_tokens": 154,
+          "cost_usd": 0.0045561,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-1",
+          "prompt_tokens": 8713,
+          "completion_tokens": 286,
+          "cost_usd": 0.0047471,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-2",
+          "prompt_tokens": 8710,
+          "completion_tokens": 298,
+          "cost_usd": 0.0046004,
+          "model": "deepseek/deepseek-chat-v3.1"
+        }
+      ],
+      "fail_to_pass": [
+        "tests/test_requests.py::TestRequests::test_invalid_url[InvalidURL-http://.example.com]"
+      ],
+      "pass_to_pass_sample": [
+        "tests/test_requests.py::TestRequests::test_entry_points",
+        "tests/test_requests.py::TestRequests::test_invalid_url[MissingSchema-hiwpefhipowhefopw]",
+        "tests/test_requests.py::TestRequests::test_invalid_url[InvalidSchema-localhost:3128]",
+        "tests/test_requests.py::TestRequests::test_invalid_url[InvalidSchema-localhost.localdomain:3128/]",
+        "tests/test_requests.py::TestRequests::test_invalid_url[InvalidSchema-10.122.1.1:3128/]",
+        "tests/test_requests.py::TestRequests::test_invalid_url[InvalidURL-http://]",
+        "tests/test_requests.py::TestRequests::test_invalid_url[InvalidURL-http://*example.com]",
+        "tests/test_requests.py::TestRequests::test_basic_building",
+        "tests/test_requests.py::TestRequests::test_path_is_not_double_encoded",
+        "tests/test_requests.py::TestRequests::test_params_are_added_before_fragment[http://example.com/path#fragment-http://example.com/path?a=b#fragment]"
+      ],
+      "strategies": [
+        "**Enhance URL parsing to validate labels before IDNA encoding** Add a pre-check for invalid DNS labels (e.g., leading/trailing dots, length > 63) in the URL parsing logic. This ensures Requests raises `InvalidUrl` explicitly for malformed hostnames before delegating to the IDNA codec. This approach prevents the underlying library from triggering a `UnicodeError` by intercepting invalid inputs earlier in the validation pipeline.",
+        "**Wrap IDNA codec calls in a try-except block to translate errors** Modify the code where IDNA encoding occurs to catch `UnicodeError` and re-raise it as `InvalidUrl` with a descriptive message. This approach decouples Requests from the specifics of the IDNA library\u2019s error handling, ensuring consistent exception types while maintaining compatibility with existing validation logic.",
+        "**Implement RFC-compliant hostname validation using regex or a helper module** Introduce a strict hostname validator based on DNS label rules (RFC 1034/1123) to filter invalid hostnames before any encoding. This replaces implicit IDNA error propagation with explicit, standards-aligned checks, reducing reliance on external libraries for input validation and improving clarity in error messages."
+      ],
+      "p3_live_check": {
+        "live": true,
+        "passed": [],
+        "failed": [
+          "tests/test_requests.py::TestRequests::test_invalid_url[InvalidURL-http://.example.com]"
+        ],
+        "elapsed_s": 1.2,
+        "exit_code": 1
+      },
+      "forks": [
+        {
+          "strategy": "**Enhance URL parsing to validate labels before IDNA encoding** Add a pre-check for invalid DNS labels (e.g., leading/trailing dots, length > 63) in the URL parsing logic. This ensures Requests raises `InvalidUrl` explicitly for malformed hostnames before delegating to the IDNA codec. This approach prevents the underlying library from triggering a `UnicodeError` by intercepting invalid inputs earlier in the validation pipeline.",
+          "edits": [],
+          "diff": "",
+          "evidence": {
+            "diff_present": false,
+            "diff_scope": {
+              "files_changed": [],
+              "lines_added": 0,
+              "lines_removed": 0
+            },
+            "apply_error": "no edits extracted from worker output",
+            "score": 0.0,
+            "p3_live": true
+          }
+        },
+        {
+          "strategy": "**Wrap IDNA codec calls in a try-except block to translate errors** Modify the code where IDNA encoding occurs to catch `UnicodeError` and re-raise it as `InvalidUrl` with a descriptive message. This approach decouples Requests from the specifics of the IDNA library\u2019s error handling, ensuring consistent exception types while maintaining compatibility with existing validation logic.",
+          "edits": [],
+          "diff": "",
+          "evidence": {
+            "diff_present": false,
+            "diff_scope": {
+              "files_changed": [],
+              "lines_added": 0,
+              "lines_removed": 0
+            },
+            "apply_error": "no edits extracted from worker output",
+            "score": 0.0,
+            "p3_live": true
+          }
+        },
+        {
+          "strategy": "**Implement RFC-compliant hostname validation using regex or a helper module** Introduce a strict hostname validator based on DNS label rules (RFC 1034/1123) to filter invalid hostnames before any encoding. This replaces implicit IDNA error propagation with explicit, standards-aligned checks, reducing reliance on external libraries for input validation and improving clarity in error messages.",
+          "edits": [],
+          "diff": "",
+          "evidence": {
+            "diff_present": false,
+            "diff_scope": {
+              "files_changed": [],
+              "lines_added": 0,
+              "lines_removed": 0
+            },
+            "apply_error": "no edits extracted from worker output",
+            "score": 0.0,
+            "p3_live": true
+          }
+        }
+      ],
+      "verdict": {
+        "decision": "abstain",
+        "picked_fork": null,
+        "reason": "no fork passed all failing tests without regression",
+        "best_score": 0.0
+      },
+      "wall_time_s": 54.0,
+      "total_cost_usd": 0.01419
+    },
+    {
+      "instance_id": "psf__requests-6028",
+      "repo": "psf/requests",
+      "base_commit": "0192aac24123735b3eaf9b08df46429bb770c283",
+      "spend": [
+        {
+          "agent": "planner",
+          "prompt_tokens": 481,
+          "completion_tokens": 704,
+          "cost_usd": 0.00034894,
+          "model": "qwen/qwen3-32b"
+        },
+        {
+          "agent": "fork-0",
+          "prompt_tokens": 8704,
+          "completion_tokens": 1089,
+          "cost_usd": 0.00319903,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-1",
+          "prompt_tokens": 8694,
+          "completion_tokens": 540,
+          "cost_usd": 0.0051186,
+          "model": "deepseek/deepseek-chat-v3.1"
+        },
+        {
+          "agent": "fork-2",
+          "prompt_tokens": 8693,
+          "completion_tokens": 329,
+          "cost_usd": 0.0048016,
+          "model": "deepseek/deepseek-chat-v3.1"
+        }
+      ],
+      "fail_to_pass": [
+        "tests/test_utils.py::test_prepend_scheme_if_needed[http://user:pass@example.com/path?query-http://user:pass@example.com/path?query]",
+        "tests/test_utils.py::test_prepend_scheme_if_needed[http://user@example.com/path?query-http://user@example.com/path?query]"
+      ],
+      "pass_to_pass_sample": [
+        "tests/test_utils.py::TestSuperLen::test_io_streams[StringIO-Test]",
+        "tests/test_utils.py::TestSuperLen::test_io_streams[BytesIO-Test]",
+        "tests/test_utils.py::TestSuperLen::test_super_len_correctly_calculates_len_of_partially_read_file",
+        "tests/test_utils.py::TestSuperLen::test_super_len_handles_files_raising_weird_errors_in_tell[OSError0]",
+        "tests/test_utils.py::TestSuperLen::test_super_len_handles_files_raising_weird_errors_in_tell[OSError1]",
+        "tests/test_utils.py::TestSuperLen::test_super_len_tell_ioerror[OSError0]",
+        "tests/test_utils.py::TestSuperLen::test_super_len_tell_ioerror[OSError1]",
+        "tests/test_utils.py::TestSuperLen::test_string",
+        "tests/test_utils.py::TestSuperLen::test_file[r-1]",
+        "tests/test_utils.py::TestSuperLen::test_file[rb-0]"
+      ],
+      "strategies": [
+        "**Update Proxy Authentication Logic**: Investig how ` handles proxy authentication headers in Python 3.8.12. The 407 error suggests the proxy is missing or malformed credentials. Python 3.8.12 may enforce stricter parsing of `Proxy-Authorization` headers, so ensure the library correctly formats and sends them headers, possibly if using ` services with This could involve updating the authentication to explicitly with changes in Python's `http.client` or `urllib3` behavior in 3.8.12.",
+        "**Adjust SSL/TLS Context for Proxies**: Investigate Python 3.8.12's SSL/TLS changes affecting adapt Requests' proxy connection logic. The 407 might stem from a mismatch between the proxy's expected SSL handshake and what Requests provides. For example, Python 3.8.12 may require to a different SSL version or cipher suite when the proxy rejects. Modifyly configuring the compatible SSL context ( Requests proxy connection code could resolve the.",
+        "**Header Order or Case Handling Fix Verify if Python 3.8.12 alters how headers are ordered or how are managed during proxy requests. The proxy might require specific header sequences (e.g., `Proxy: keep-alive` or `Proxy-Connection`) that Requests no longer sends in 3.8.12. Adjust the order or presence of these headers in the request to match the proxy's expectations, ensuring compatibility with the Python version's networking behavior."
+      ],
+      "p3_live_check": {
+        "live": true,
+        "passed": [],
+        "failed": [
+          "tests/test_utils.py::test_prepend_scheme_if_needed[http://user:pass@example.com/path?query-http://user:pass@example.com/path?query]",
+          "tests/test_utils.py::test_prepend_scheme_if_needed[http://user@example.com/path?query-http://user@example.com/path?query]"
+        ],
+        "elapsed_s": 1.8,
+        "exit_code": 1
+      },
+      "forks": [
+        {
+          "strategy": "**Update Proxy Authentication Logic**: Investig how ` handles proxy authentication headers in Python 3.8.12. The 407 error suggests the proxy is missing or malformed credentials. Python 3.8.12 may enforce stricter parsing of `Proxy-Authorization` headers, so ensure the library correctly formats and sends them headers, possibly if using ` services with This could involve updating the authentication to explicitly with changes in Python's `http.client` or `urllib3` behavior in 3.8.12.",
+          "edits": [
+            {
+              "file": "requests/models.py",
+              "original": "    def prepare_auth(self, auth, url=''):\n        \"\"\"Prepares the given HTTP auth data.\"\"\"\n\n        # If no Auth is explicitly provided, extract it from the URL first.\n        if auth is None:\n            url_auth = get_auth_from_url(self.url)\n            auth = url_auth if any(url_auth) else None\n\n        if auth:\n            if isinstance(auth, tuple) and len(auth) == 2:\n                # special-case basic HTTP auth\n                auth = HTTPBasicAuth(*auth)\n\n            # Allow auth to make its changes.\n            r = auth(self)\n\n            # Update self to reflect the auth changes.\n            self.__dict__.update(r.__dict__)\n\n            # Recompute Content-Length\n            self.prepare_content_length(self.body)\n",
+              "replacement": "    def prepare_auth(self, auth, url=''):\n        \"\"\"Prepares the given HTTP auth data.\"\"\"\n\n        # If no Auth is explicitly provided, extract it from the URL first.\n        if auth is None:\n            url_auth = get_auth_from_url(self.url)\n            auth = url_auth if any(url_auth) else None\n\n        if auth:\n            if isinstance(auth, tuple) and len(auth) == 2:\n                # special-case basic HTTP auth\n                auth = HTTPBasicAuth(*auth)\n\n            # Allow auth to make its changes.\n            r = auth(self)\n\n            # Update self to reflect the auth changes.\n            self.__dict__.update(r.__dict__)\n\n            # Recompute Content-Length\n            self.prepare_content_length(self.body)\n"
+            },
+            {
+              "file": "requests/models.py",
+              "original": "    def prepare_headers(self, headers):\n        \"\"\"Prepares the given HTTP headers.\"\"\"\n\n        self.headers = CaseInsensitiveDict()\n        if headers:\n            for header in headers.items():\n                # Raise exception on invalid header value.\n                check_header_validity(header)\n                name, value = header\n                self.headers[to_native_string(name)] = value\n",
+              "replacement": "    def prepare_headers(self, headers):\n        \"\"\"Prepares the given HTTP headers.\"\"\"\n\n        self.headers = CaseInsensitiveDict()\n        if headers:\n            for header in headers.items():\n                # Raise exception on invalid header value.\n                check_header_validity(header)\n                name, value = header\n                self.headers[to_native_string(name)] = value\n"
+            },
+            {
+              "file": "requests/models.py",
+              "original": "    def prepare_auth(self, auth, url=''):\n        \"\"\"Prepares the given HTTP auth data.\"\"\"\n\n        # If no Auth is explicitly provided, extract it from the URL first.\n        if auth is None:\n            url_auth = get_auth_from_url(self.url)\n            auth = url_auth if any(url_auth) else None\n",
+              "replacement": "    def prepare_auth(self, auth, url=''):\n        \"\"\"Prepares the given HTTP auth data.\"\"\"\n\n        # If no Auth is explicitly provided, extract it from the URL first.\n        if auth is None:\n            url_auth = get_auth_from_url(self.url)\n            auth = url_auth if any(url_auth) else None\n            \n        # For proxy authentication, we need to handle it separately\n        # as Python 3.8.12+ has stricter requirements for Proxy-Authorization headers\n        if hasattr(self, '_proxy_auth') and self._proxy_auth:\n            # Proxy auth is handled by the HTTPAdapter, not here\n            pass\n"
+            },
+            {
+              "file": "requests/models.py",
+              "original": "                name, value = header\n                self.headers[to_native_string(name)] = value\n",
+              "replacement": "                name, value = header\n                # Ensure proper encoding for proxy authentication headers in Python 3.8.12+\n                if to_native_string(name).lower() == 'proxy-authorization' and isinstance(value, str):\n                    value = value.encode('latin-1').decode('utf-8', 'replace')\n                self.headers[to_native_string(name)] = value\n"
+            }
+          ],
+          "diff": "diff --git a/requests/models.py b/requests/models.py\nindex dfbea854..17795da6 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -452,6 +452,9 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n                 # Raise exception on invalid header value.\n                 check_header_validity(header)\n                 name, value = header\n+                # Ensure proper encoding for proxy authentication headers in Python 3.8.12+\n+                if to_native_string(name).lower() == 'proxy-authorization' and isinstance(value, str):\n+                    value = value.encode('latin-1').decode('utf-8', 'replace')\n                 self.headers[to_native_string(name)] = value\n \n     def prepare_body(self, data, files, json=None):\n@@ -548,6 +551,12 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n         if auth is None:\n             url_auth = get_auth_from_url(self.url)\n             auth = url_auth if any(url_auth) else None\n+            \n+        # For proxy authentication, we need to handle it separately\n+        # as Python 3.8.12+ has stricter requirements for Proxy-Authorization headers\n+        if hasattr(self, '_proxy_auth') and self._proxy_auth:\n+            # Proxy auth is handled by the HTTPAdapter, not here\n+            pass\n \n         if auth:\n             if isinstance(auth, tuple) and len(auth) == 2:\n",
+          "evidence": {
+            "diff_present": true,
+            "diff": "diff --git a/requests/models.py b/requests/models.py\nindex dfbea854..17795da6 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -452,6 +452,9 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n                 # Raise exception on invalid header value.\n                 check_header_validity(header)\n                 name, value = header\n+                # Ensure proper encoding for proxy authentication headers in Python 3.8.12+\n+                if to_native_string(name).lower() == 'proxy-authorization' and isinstance(value, str):\n+                    value = value.encode('latin-1').decode('utf-8', 'replace')\n                 self.headers[to_native_string(name)] = value\n \n     def prepare_body(self, data, files, json=None):\n@@ -548,6 +551,12 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n         if auth is None:\n             url_auth = get_auth_from_url(self.url)\n             auth = url_auth if any(url_auth) else None\n+            \n+        # For proxy authentication, we need to handle it separately\n+        # as Python 3.8.12+ has stricter requirements for Proxy-Authorization headers\n+        if hasattr(self, '_proxy_auth') and self._proxy_auth:\n+            # Proxy auth is handled by the HTTPAdapter, not here\n+            pass\n \n         if auth:\n             if isinstance(auth, tuple) and len(auth) == 2:\n",
+            "diff_scope": {
+              "files_changed": [
+                "requests/models.py"
+              ],
+              "lines_added": 9,
+              "lines_removed": 0
+            },
+            "p1": {
+              "passed": [],
+              "failed": [
+                "tests/test_utils.py::test_prepend_scheme_if_needed[http://user:pass@example.com/path?query-http://user:pass@example.com/path?query]",
+                "tests/test_utils.py::test_prepend_scheme_if_needed[http://user@example.com/path?query-http://user@example.com/path?query]"
+              ],
+              "elapsed_s": 1.3,
+              "exit_code": 1,
+              "tail": "pytest.mark.parametrize(\n        'value, expected', (\n            ('example.com/path', 'http://example.com/path'),\n            ('//example.com/path', 'http://example.com/path'),\n            ('example.com:80', 'http://example.com:80'),\n            (\n                'http://user:pass@example.com/path?query',\n                'http://user:pass@example.com/path?query'\n            ),\n            (\n                'http://user@example.com/path?query',\n                'http://user@example.com/path?query'\n            )\n        ))\n    def test_prepend_scheme_if_needed(value, expected):\n>       assert prepend_scheme_if_needed(value, 'http') == expected\nE       AssertionError: assert 'http://examp...om/path?query' == 'http://user@...om/path?query'\nE         - http://user@example.com/path?query\nE         ?        -----\nE         + http://example.com/path?query\n\ntests/test_utils.py:615: AssertionError\n---------------- generated xml file: /tmp/tmp1wzdx_bo/junit.xml ----------------\n=========================== short test summary info ============================\nFAILED tests/test_utils.py::test_prepend_scheme_if_needed[http://user:pass@example.com/path?query-http://user:pass@example.com/path?query]\nFAILED tests/test_utils.py::test_prepend_scheme_if_needed[http://user@example.com/path?query-http://user@example.com/path?query]\n2 failed in 0.16s\n[2026-12-01 21:03:54,516] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "p2": {
+              "passed": [
+                "tests/test_utils.py::TestSuperLen::test_io_streams[StringIO-Test]",
+                "tests/test_utils.py::TestSuperLen::test_io_streams[BytesIO-Test]",
+                "tests/test_utils.py::TestSuperLen::test_super_len_correctly_calculates_len_of_partially_read_file",
+                "tests/test_utils.py::TestSuperLen::test_super_len_handles_files_raising_weird_errors_in_tell[OSError0]",
+                "tests/test_utils.py::TestSuperLen::test_super_len_handles_files_raising_weird_errors_in_tell[OSError1]",
+                "tests/test_utils.py::TestSuperLen::test_super_len_tell_ioerror[OSError0]",
+                "tests/test_utils.py::TestSuperLen::test_super_len_tell_ioerror[OSError1]",
+                "tests/test_utils.py::TestSuperLen::test_string",
+                "tests/test_utils.py::TestSuperLen::test_file[r-1]",
+                "tests/test_utils.py::TestSuperLen::test_file[rb-0]"
+              ],
+              "failed": [],
+              "elapsed_s": 0.5,
+              "exit_code": 0,
+              "tail": "..........                                                               [100%]\n---------------- generated xml file: /tmp/tmp1euhepnk/junit.xml ----------------\n10 passed in 0.06s\n[2026-12-01 21:03:55,327] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "score": 0.0,
+            "p3_live": true
+          }
+        },
+        {
+          "strategy": "**Adjust SSL/TLS Context for Proxies**: Investigate Python 3.8.12's SSL/TLS changes affecting adapt Requests' proxy connection logic. The 407 might stem from a mismatch between the proxy's expected SSL handshake and what Requests provides. For example, Python 3.8.12 may require to a different SSL version or cipher suite when the proxy rejects. Modifyly configuring the compatible SSL context ( Requests proxy connection code could resolve the.",
+          "edits": [
+            {
+              "file": "requests/models.py",
+              "original": "    def prepare_auth(self, auth, url=''):\n        \"\"\"Prepares the given HTTP auth data.\"\"\"\n\n        # If no Auth is explicitly provided, extract it from the URL first.\n        if auth is None:\n            url_auth = get_auth_from_url(self.url)\n            auth = url_auth if any(url_auth) else None\n\n        if auth:\n            if isinstance(auth, tuple) and len(auth) == 2:\n                # special-case basic HTTP auth\n                auth = HTTPBasicAuth(*auth)\n\n            # Allow auth to make its changes.\n            r = auth(self)\n\n            # Update self to reflect the auth changes.\n            self.__dict__.update(r.__dict__)\n\n            # Recompute Content-Length\n            self.prepare_content_length(self.body)\n",
+              "replacement": "    def prepare_auth(self, auth, url=''):\n        \"\"\"Prepares the given HTTP auth data.\"\"\"\n\n        # If no Auth is explicitly provided, extract it from the URL first.\n        if auth is None:\n            url_auth = get_auth_from_url(self.url)\n            auth = url_auth if any(url_auth) else None\n\n        if auth:\n            if isinstance(auth, tuple) and len(auth) == 2:\n                # special-case basic HTTP auth\n                auth = HTTPBasicAuth(*auth)\n\n            # Allow auth to make its changes.\n            r = auth(self)\n\n            # Update self to reflect the auth changes.\n            self.__dict__.update(r.__dict__)\n\n            # Recompute Content-Length\n            self.prepare_content_length(self.body)\n"
+            }
+          ],
+          "diff": "",
+          "evidence": {
+            "diff_present": true,
+            "diff": "",
+            "diff_scope": {
+              "files_changed": [],
+              "lines_added": 0,
+              "lines_removed": 0
+            },
+            "p1": {
+              "passed": [],
+              "failed": [
+                "tests/test_utils.py::test_prepend_scheme_if_needed[http://user:pass@example.com/path?query-http://user:pass@example.com/path?query]",
+                "tests/test_utils.py::test_prepend_scheme_if_needed[http://user@example.com/path?query-http://user@example.com/path?query]"
+              ],
+              "elapsed_s": 0.7,
+              "exit_code": 1,
+              "tail": "pytest.mark.parametrize(\n        'value, expected', (\n            ('example.com/path', 'http://example.com/path'),\n            ('//example.com/path', 'http://example.com/path'),\n            ('example.com:80', 'http://example.com:80'),\n            (\n                'http://user:pass@example.com/path?query',\n                'http://user:pass@example.com/path?query'\n            ),\n            (\n                'http://user@example.com/path?query',\n                'http://user@example.com/path?query'\n            )\n        ))\n    def test_prepend_scheme_if_needed(value, expected):\n>       assert prepend_scheme_if_needed(value, 'http') == expected\nE       AssertionError: assert 'http://examp...om/path?query' == 'http://user@...om/path?query'\nE         - http://user@example.com/path?query\nE         ?        -----\nE         + http://example.com/path?query\n\ntests/test_utils.py:615: AssertionError\n---------------- generated xml file: /tmp/tmpznk2k02f/junit.xml ----------------\n=========================== short test summary info ============================\nFAILED tests/test_utils.py::test_prepend_scheme_if_needed[http://user:pass@example.com/path?query-http://user:pass@example.com/path?query]\nFAILED tests/test_utils.py::test_prepend_scheme_if_needed[http://user@example.com/path?query-http://user@example.com/path?query]\n2 failed in 0.15s\n[2026-12-01 21:04:04,131] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "p2": {
+              "passed": [
+                "tests/test_utils.py::TestSuperLen::test_io_streams[StringIO-Test]",
+                "tests/test_utils.py::TestSuperLen::test_io_streams[BytesIO-Test]",
+                "tests/test_utils.py::TestSuperLen::test_super_len_correctly_calculates_len_of_partially_read_file",
+                "tests/test_utils.py::TestSuperLen::test_super_len_handles_files_raising_weird_errors_in_tell[OSError0]",
+                "tests/test_utils.py::TestSuperLen::test_super_len_handles_files_raising_weird_errors_in_tell[OSError1]",
+                "tests/test_utils.py::TestSuperLen::test_super_len_tell_ioerror[OSError0]",
+                "tests/test_utils.py::TestSuperLen::test_super_len_tell_ioerror[OSError1]",
+                "tests/test_utils.py::TestSuperLen::test_string",
+                "tests/test_utils.py::TestSuperLen::test_file[r-1]",
+                "tests/test_utils.py::TestSuperLen::test_file[rb-0]"
+              ],
+              "failed": [],
+              "elapsed_s": 0.5,
+              "exit_code": 0,
+              "tail": "..........                                                               [100%]\n---------------- generated xml file: /tmp/tmp9clqieuz/junit.xml ----------------\n10 passed in 0.05s\n[2026-12-01 21:04:04,775] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "score": 0.0,
+            "p3_live": true
+          }
+        },
+        {
+          "strategy": "**Header Order or Case Handling Fix Verify if Python 3.8.12 alters how headers are ordered or how are managed during proxy requests. The proxy might require specific header sequences (e.g., `Proxy: keep-alive` or `Proxy-Connection`) that Requests no longer sends in 3.8.12. Adjust the order or presence of these headers in the request to match the proxy's expectations, ensuring compatibility with the Python version's networking behavior.",
+          "edits": [
+            {
+              "file": "requests/models.py",
+              "original": "    def prepare_headers(self, headers):\n        \"\"\"Prepares the given HTTP headers.\"\"\"\n\n        self.headers = CaseInsensitiveDict()\n        if headers:\n            for header in headers.items():\n                # Raise exception on invalid header value.\n                check_header_validity(header)\n                name, value = header\n                self.headers[to_native_string(name)] = value\n",
+              "replacement": "    def prepare_headers(self, headers):\n        \"\"\"Prepares the given HTTP headers.\"\"\"\n\n        self.headers = CaseInsensitiveDict()\n        if headers:\n            for header in headers.items():\n                # Raise exception on invalid header value.\n                check_header_validity(header)\n                name, value = header\n                self.headers[to_native_string(name)] = value\n\n        # Ensure Proxy-Authorization header is preserved for proxy authentication\n        # This addresses Python 3.8.12 changes to header handling\n        if 'Proxy-Authorization' in headers:\n            self.headers['Proxy-Authorization'] = headers['Proxy-Authorization']\n"
+            }
+          ],
+          "diff": "diff --git a/requests/models.py b/requests/models.py\nindex dfbea854..727e314c 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -454,6 +454,11 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n                 name, value = header\n                 self.headers[to_native_string(name)] = value\n \n+        # Ensure Proxy-Authorization header is preserved for proxy authentication\n+        # This addresses Python 3.8.12 changes to header handling\n+        if 'Proxy-Authorization' in headers:\n+            self.headers['Proxy-Authorization'] = headers['Proxy-Authorization']\n+\n     def prepare_body(self, data, files, json=None):\n         \"\"\"Prepares the given HTTP body data.\"\"\"\n \n",
+          "evidence": {
+            "diff_present": true,
+            "diff": "diff --git a/requests/models.py b/requests/models.py\nindex dfbea854..727e314c 100644\n--- a/requests/models.py\n+++ b/requests/models.py\n@@ -454,6 +454,11 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):\n                 name, value = header\n                 self.headers[to_native_string(name)] = value\n \n+        # Ensure Proxy-Authorization header is preserved for proxy authentication\n+        # This addresses Python 3.8.12 changes to header handling\n+        if 'Proxy-Authorization' in headers:\n+            self.headers['Proxy-Authorization'] = headers['Proxy-Authorization']\n+\n     def prepare_body(self, data, files, json=None):\n         \"\"\"Prepares the given HTTP body data.\"\"\"\n \n",
+            "diff_scope": {
+              "files_changed": [
+                "requests/models.py"
+              ],
+              "lines_added": 5,
+              "lines_removed": 0
+            },
+            "p1": {
+              "passed": [],
+              "failed": [
+                "tests/test_utils.py::test_prepend_scheme_if_needed[http://user:pass@example.com/path?query-http://user:pass@example.com/path?query]",
+                "tests/test_utils.py::test_prepend_scheme_if_needed[http://user@example.com/path?query-http://user@example.com/path?query]"
+              ],
+              "elapsed_s": 0.7,
+              "exit_code": 1,
+              "tail": "pytest.mark.parametrize(\n        'value, expected', (\n            ('example.com/path', 'http://example.com/path'),\n            ('//example.com/path', 'http://example.com/path'),\n            ('example.com:80', 'http://example.com:80'),\n            (\n                'http://user:pass@example.com/path?query',\n                'http://user:pass@example.com/path?query'\n            ),\n            (\n                'http://user@example.com/path?query',\n                'http://user@example.com/path?query'\n            )\n        ))\n    def test_prepend_scheme_if_needed(value, expected):\n>       assert prepend_scheme_if_needed(value, 'http') == expected\nE       AssertionError: assert 'http://examp...om/path?query' == 'http://user@...om/path?query'\nE         - http://user@example.com/path?query\nE         ?        -----\nE         + http://example.com/path?query\n\ntests/test_utils.py:615: AssertionError\n---------------- generated xml file: /tmp/tmppzj5wz3p/junit.xml ----------------\n=========================== short test summary info ============================\nFAILED tests/test_utils.py::test_prepend_scheme_if_needed[http://user:pass@example.com/path?query-http://user:pass@example.com/path?query]\nFAILED tests/test_utils.py::test_prepend_scheme_if_needed[http://user@example.com/path?query-http://user@example.com/path?query]\n2 failed in 0.16s\n[2026-12-01 21:04:10,879] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "p2": {
+              "passed": [
+                "tests/test_utils.py::TestSuperLen::test_io_streams[StringIO-Test]",
+                "tests/test_utils.py::TestSuperLen::test_io_streams[BytesIO-Test]",
+                "tests/test_utils.py::TestSuperLen::test_super_len_correctly_calculates_len_of_partially_read_file",
+                "tests/test_utils.py::TestSuperLen::test_super_len_handles_files_raising_weird_errors_in_tell[OSError0]",
+                "tests/test_utils.py::TestSuperLen::test_super_len_handles_files_raising_weird_errors_in_tell[OSError1]",
+                "tests/test_utils.py::TestSuperLen::test_super_len_tell_ioerror[OSError0]",
+                "tests/test_utils.py::TestSuperLen::test_super_len_tell_ioerror[OSError1]",
+                "tests/test_utils.py::TestSuperLen::test_string",
+                "tests/test_utils.py::TestSuperLen::test_file[r-1]",
+                "tests/test_utils.py::TestSuperLen::test_file[rb-0]"
+              ],
+              "failed": [],
+              "elapsed_s": 0.5,
+              "exit_code": 0,
+              "tail": "..........                                                               [100%]\n---------------- generated xml file: /tmp/tmpb1fzpklt/junit.xml ----------------\n10 passed in 0.06s\n[2026-12-01 21:04:11,559] WARNING in core: flasgger is not installed; serving the static landing page at / and skipping the Swagger UI and /spec.json.\n"
+            },
+            "score": 0.0,
+            "p3_live": true
+          }
+        }
+      ],
+      "verdict": {
+        "decision": "abstain",
+        "picked_fork": null,
+        "reason": "no fork passed all failing tests without regression",
+        "best_score": 0.0
+      },
+      "wall_time_s": 169.3,
+      "total_cost_usd": 0.013468
+    }
+  ],
+  "summary": {
+    "n_tasks": 8,
+    "tasks_with_any_passing_fork": 2,
+    "judge_pick_accuracy": 1.0,
+    "abstention_correctness": 1.0,
+    "resolve_rate_forktrial": 0.25,
+    "resolve_rate_first_fork_baseline": 0.125,
+    "resolve_rate_random_pick_baseline": 0.125,
+    "oracle_ceiling": 0.25,
+    "regressions_among_picks": 0,
+    "total_cost_usd": 0.12219,
+    "mean_cost_per_task_usd": 0.015274,
+    "mean_wall_time_s": 84.3
+  }
+}

@@ -1,0 +1,61 @@
+# Devpost submission draft — Zyrelyx Global AI Hackathon (DO NOT SUBMIT YET)
+
+Submission happens after the parent review. Deadline: Dec 6, 2026, 11:00 PM
+CST (Dec 7, 10:30 AM IST). Manage page:
+https://devpost.com/submit-to/32231-zyrelyx-global-ai-hackathon/manage/submissions
+
+## Title
+
+ForkTrial — Let the Tests Pick the Winner When Coding Agents Disagree
+
+## Tagline
+
+A multi-agent orchestrator that spawns parallel fix agents on a real GitHub
+issue and lets executed test evidence — not an LLM's opinion — pick the
+winning fork.
+
+## Description (draft)
+
+Coding agents are now run in parallel: one issue, several agents, several
+candidate fixes. The missing piece is the commit decision — which branch
+deserves to survive. Today that decision is made by reading diffs or asking
+an LLM judge for its opinion, and both fail the same way: the judge rewards
+the patch that looks right.
+
+ForkTrial is a deployed multi-agent system that fixes that. A planner agent
+splits a real GitHub issue into three distinct fix strategies. Three fork
+agents each write a patch for one strategy. A probe runner executes the
+project's own tests against every fork in an isolated git worktree — failing
+tests, a regression sample, a live-probe check that catches vacuous passes,
+and a diff-scope probe. A deterministic evidence judge scores each fork on
+that executed evidence alone and picks the winner, or abstains when no fork
+earns it. The judge never reads patch text.
+
+Measured on SWE-bench Verified: the judge picked 2 of 8 tasks and abstained
+on 6; pick accuracy 1.0 (2/2 picks correct) and abstention correctness 1.0
+(6/6 correct). ForkTrial's resolve rate was 0.25 (2/8), matching the oracle
+ceiling and doubling the first-fork baseline (0.125) and random pick (0.125),
+with zero regressions among picks. Pilot model spend $0.12219 (mean $0.0153
+per task, mean wall 84.3 s per task). The pilot covers all 8 psf/requests
+tasks; every number in the repo comes from a recorded run, and the run
+records ship with the code.
+
+## Links (TO FILL)
+
+- Live deployment: [TO FILL — HF Spaces or Render URL once deployed]
+- Source code: [TO FILL — GitHub repo URL once pushed]
+- Demo video: [TO FILL — Ash records; script in DEMO-SCRIPT.md]
+
+## Built with
+
+Python, FastAPI, qwen/qwen3-32b planner + deepseek/deepseek-chat-v3.1 fork
+workers (OpenRouter), SWE-bench Verified, git worktrees, pytest.
+
+## Submission checklist (Devpost requirements, verified Dec 1, 2026)
+
+- [ ] Live deployment link (deployment pending — see DEPLOYMENT-NOTE.md)
+- [ ] Source code link (repo creation/push pending — see DEPLOYMENT-NOTE.md)
+- [ ] Technical walkthrough video (Ash records; script ready)
+- [ ] All core code written during the Dec 1–7 sprint window (yes — this repo
+      was created Dec 1, 2026; third-party components credited in README)
+- [ ] Solo entry, registered Nov 30 on Devpost
