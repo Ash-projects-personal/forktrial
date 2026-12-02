@@ -29,7 +29,8 @@ project's own tests against every fork in an isolated git worktree — failing
 tests, a regression sample, a live-probe check that catches vacuous passes,
 and a diff-scope probe. A deterministic evidence judge scores each fork on
 that executed evidence alone and picks the winner, or abstains when no fork
-earns it. The judge never reads patch text.
+earns it; a no-op fork (empty diff) scores 0 and can never be picked. The
+judge never reads patch text beyond whether the diff is empty.
 
 Measured on SWE-bench Verified: the judge picked 2 of 8 tasks and abstained
 on 6; pick accuracy 1.0 (2/2 picks correct) and abstention correctness 1.0
@@ -56,6 +57,11 @@ workers (OpenRouter), SWE-bench Verified, git worktrees, pytest.
 - [ ] Live deployment link (deployment pending — see DEPLOYMENT-NOTE.md)
 - [ ] Source code link (repo creation/push pending — see DEPLOYMENT-NOTE.md)
 - [ ] Technical walkthrough video (Ash records; script ready)
+- [x] Day-2 hardening (2026-12-02): no-op penalty (empty diff scores 0,
+      judge never picks a no-op fork) and tolerant edit parser; unit
+      tests 22/22 passing, no model spend. Re-scoring the recorded pilot
+      evidence changed one fork score (1766 no-op, 83.3 → 0.0) and no
+      verdict or summary number
 - [ ] All core code written during the Dec 1–7 sprint window (yes — this repo
       was created Dec 1, 2026; third-party components credited in README)
 - [ ] Solo entry, registered Nov 30 on Devpost

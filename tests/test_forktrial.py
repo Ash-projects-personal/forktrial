@@ -7,8 +7,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from forktrial.data import parse_test_list, select_files  # noqa: E402
 from forktrial.orchestrator import judge, parse_strategies as parse_s, summarize  # noqa: E402
-from forktrial.patches import apply_edits, diff_stats, parse_edits  # noqa: E402
-from forktrial.probes import score_evidence  # noqa: E402
+from forktrial.patches import apply_edits, diff_stats, edits_are_noop, parse_edits  # noqa: E402
+from forktrial.probes import is_noop_evidence, score_evidence  # noqa: E402
 
 
 def test_parse_edits():
@@ -28,6 +28,100 @@ def test_parse_edits():
     assert "!= 'GET'" in edits[0]["replacement"]
     assert parse_edits("no edits here") == []
     assert parse_edits("None") == []
+
+
+def test_parse_edits_tolerant_fences_and_whitespace():
+    # Prose around the edit, bold labels, backticked path, language-tagged
+    # fences, blank lines between sections, CRLF line endings.
+    text = (
+        "Here is the fix:\r\n\r\n"
+        "**FILE:** `requests/models.py`\r\n\r\n"
+        "**ORIGINAL:**\r\n```python\r\n"
+        "    if body is not None:\r\n"
+        "```\r\n\r\n"
+        "**REPLACEMENT:**\r\n```python\r\n"
+        "    if body is not None and self.method != 'GET':\r\n"
+        "```\r\n\r\nThat should do it.\r\n"
+    )
+    edits = parse_edits(text)
+    assert len(edits) == 1
+    assert edits[0]["file"] == "requests/models.py"
+    assert edits[0]["original"] == "    if body is not None:\n"
+    assert edits[0]["replacement"] == (
+        "    if body is not None and self.method != 'GET':\n")
+
+
+def test_parse_edits_extra_outer_fence():
+    # The whole output wrapped in an extra fence, inner fences intact.
+    text = (
+        "```text\n"
+        "FILE: a.py\nORIGINAL:\n```\nx = 1\n```\n"
+        "REPLACEMENT:\n```\nx = 2\n```\n"
+        "```\n"
+    )
+    edits = parse_edits(text)
+    assert edits == [{"file": "a.py", "original": "x = 1\n",
+                      "replacement": "x = 2\n"}]
+
+
+def test_parse_edits_unfenced_same_line_and_truncated():
+    # No fences at all on the first edit; same-line fence opener and a
+    # missing final fence on the second.
+    text = (
+        "- FILE: a.py\n"
+        "  ORIGINAL:\n"
+        "x = 1\n"
+        "  REPLACEMENT:\n"
+        "x = 2\n"
+        "\n"
+        "FILE: b.py\n"
+        "ORIGINAL: ```python\n"
+        "y = 1\n"
+        "```\n"
+        "REPLACEMENT: ```python\n"
+        "y = 2\n"
+    )
+    edits = parse_edits(text)
+    assert edits == [
+        {"file": "a.py", "original": "x = 1\n", "replacement": "x = 2\n"},
+        {"file": "b.py", "original": "y = 1\n", "replacement": "y = 2\n"},
+    ]
+
+
+def test_parse_edits_tilde_and_long_fences():
+    # Tilde fences, and a four-backtick block whose snippet itself
+    # contains a three-backtick line (preserved, not a terminator).
+    text = (
+        "FILE: a.md\nORIGINAL:\n~~~\nold\n~~~\n"
+        "REPLACEMENT:\n````\n```\nnew\n```\n````\n"
+    )
+    edits = parse_edits(text)
+    assert len(edits) == 1
+    assert edits[0]["original"] == "old\n"
+    assert edits[0]["replacement"] == "```\nnew\n```\n"
+
+
+def test_parse_edits_empty_replacement_and_incomplete_dropped():
+    # An explicitly empty REPLACEMENT is a deletion and is kept; an edit
+    # missing its REPLACEMENT section is dropped, not half-applied.
+    text = (
+        "FILE: a.py\nORIGINAL:\n```\nx = 1\n```\n"
+        "REPLACEMENT:\n```\n```\n"
+        "FILE: b.py\nORIGINAL:\n```\ny = 1\n```\n"
+    )
+    edits = parse_edits(text)
+    assert edits == [{"file": "a.py", "original": "x = 1\n",
+                      "replacement": ""}]
+
+
+def test_edits_are_noop():
+    assert edits_are_noop([{"file": "a.py", "original": "x\n",
+                            "replacement": "x\n"}])
+    assert not edits_are_noop([
+        {"file": "a.py", "original": "x\n", "replacement": "x\n"},
+        {"file": "a.py", "original": "y\n", "replacement": "z\n"},
+    ])
+    assert not edits_are_noop([])
 
 
 def test_apply_edits_roundtrip(tmp_path):
@@ -105,6 +199,56 @@ def test_score_evidence_not_live_is_zero():
 
 def test_score_evidence_apply_error_is_zero():
     assert score_evidence({"apply_error": "hunk failed", "p3_live": True}) == 0.0
+
+
+def test_score_evidence_noop_is_zero():
+    # Pilot task 1766 shape: 5 of 6 failing tests already pass unpatched,
+    # so a no-op fork (empty diff) scored 83.3 before the penalty.
+    base = {"p1": {"passed": ["t1", "t2", "t3", "t4", "t5"],
+                   "failed": ["t6"]},
+            "p2": {"passed": ["r1"], "failed": []}, "p3_live": True}
+    for marker in ({"noop": True},
+                   {"empty_patch": True},
+                   {"diff_present": False},
+                   {"diff": ""},
+                   {"diff": "  \n"},
+                   {"diff_scope": {"files_changed": [], "lines_added": 0,
+                                   "lines_removed": 0}}):
+        ev = {**base, **marker}
+        assert is_noop_evidence(ev), marker
+        assert score_evidence(ev) == 0.0, marker
+    # Even a perfect test record earns a no-op fork nothing.
+    perfect_noop = {"p1": {"passed": ["t1"], "failed": []},
+                    "p2": {"passed": [], "failed": []}, "p3_live": True,
+                    "noop": True, "diff": ""}
+    assert score_evidence(perfect_noop) == 0.0
+
+
+def test_score_evidence_real_patch_keeps_partial_credit():
+    # Same 5-of-6 record with a real diff keeps its 83.3 partial credit;
+    # only the empty patch is penalized, the pick threshold is unchanged.
+    ev = {"p1": {"passed": ["t1", "t2", "t3", "t4", "t5"],
+                 "failed": ["t6"]},
+          "p2": {"passed": ["r1"], "failed": []}, "p3_live": True,
+          "noop": False, "diff_present": True,
+          "diff": "diff --git a/a.py b/a.py\n-x\n+y\n",
+          "diff_scope": {"files_changed": ["a.py"], "lines_added": 1,
+                         "lines_removed": 1}}
+    assert not is_noop_evidence(ev)
+    assert score_evidence(ev) == 83.3
+    ev["p1"] = {"passed": ["t1", "t2", "t3", "t4", "t5", "t6"],
+                "failed": []}
+    assert score_evidence(ev) == 100.0
+
+
+def test_judge_never_picks_noop():
+    noop_perfect = {"score": 100.0, "noop": True, "diff": ""}
+    real_perfect = {"score": 100.0, "diff": "diff --git a/a.py b/a.py\n"}
+    v = judge([noop_perfect, real_perfect])
+    assert v["decision"] == "pick" and v["picked_fork"] == 1
+    v2 = judge([noop_perfect, {"score": 83.3, "diff": "diff --git a/a.py b/a.py\n"}])
+    assert v2["decision"] == "abstain" and v2["picked_fork"] is None
+    assert v2["best_score"] == 83.3
 
 
 def test_judge_picks_only_perfect():

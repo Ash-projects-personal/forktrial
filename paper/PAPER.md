@@ -63,8 +63,11 @@ Agents Disagree**
   P3 FAIL_TO_PASS without patch (live-probe check); P4 diff scope.
 - Evidence judge: deterministic scoring from probe results only (no LLM).
   Score 100 = all FAIL_TO_PASS pass + no regression. Partial credit by
-  fraction passing. Abstain below the all-pass bar. Judge never reads patch
-  text, so a plausible-looking wrong patch cannot win on style.
+  fraction passing. Abstain below the all-pass bar. A no-op fork (empty
+  diff) scores 0 regardless of test outcomes, since tests passing under
+  it were already passing unpatched. Judge never reads patch text beyond
+  whether the diff is empty, so a plausible-looking wrong patch cannot
+  win on style.
 - Deployment: FastAPI service + fork-tree UI; recorded pilot runs served
   without an API key; live runs need `OPENROUTER_API_KEY`.
 
@@ -156,7 +159,11 @@ One measurement artifact: on 1766 a fork whose three edits were all no-ops
 (original == replacement, empty diff) scored 83.3, because 5 of 6 failing
 tests already pass unpatched. Partial credit counts pre-existing passes, so
 the score alone is not a fix-quality measure — the 100-point pick threshold
-is the gate that keeps partial and no-op forks out.
+is the gate that keeps partial and no-op forks out. Table 1 shows the pilot
+as recorded; a no-op penalty added on 2026-12-02 (empty diff scores 0, and
+the judge can never pick a no-op fork) was checked by re-scoring the
+recorded pilot evidence locally: exactly that one fork score changes,
+83.3 → 0.0, and every verdict and summary number is unchanged.
 
 ## 6. Limitations and future work (0.5 page)
 
@@ -165,10 +172,16 @@ is the gate that keeps partial and no-op forks out.
   automatically; live deployment running the full 500-task set as a public
   scoreboard.
 - Edit-format compliance was 15/24 forks (62.5%): 9 forks produced no
-  parseable edits. A more tolerant edit parser would likely recover some.
+  parseable edits. A tolerant edit parser (extra/missing fences, bold
+  labels, blank lines, CRLF; snippets preserved verbatim) was added on
+  2026-12-02 and is covered by unit tests; how many of the 9 pilot forks
+  it would have recovered is not re-measured, as no new model run was
+  made.
 - The evidence score gives partial credit for tests that already pass
-  unpatched, so a no-op fork can score 83.3 (seen on 1766). A no-op penalty
-  (empty diff scores 0) would close that gap without touching the pick rule.
+  unpatched, so a no-op fork scored 83.3 on 1766 in the recorded pilot.
+  The no-op penalty (empty diff scores 0, judge never picks a no-op fork)
+  closes that gap without touching the 100-point pick rule; re-scoring
+  the recorded evidence changed only that fork's score (see Section 5).
 
 ## 7. Conclusion (0.5 page)
 

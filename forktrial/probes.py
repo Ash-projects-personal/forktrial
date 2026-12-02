@@ -10,6 +10,10 @@ checkout. The 4-probe battery:
        If they already pass on the base commit, the probe is vacuous and the
        fork scores 0 no matter what P1 says.
   P4 diff-scope probe — files/lines changed (static, from the diff).
+       An empty diff is a no-op fork: it changed nothing, so it scores 0
+       no matter how many tests pass under it (they were already passing
+       unpatched — seen on pilot task 1766, where a no-op fork scored
+       83.3 from pre-existing passes before this penalty existed).
 
 All probe results are plain facts from running pytest; no model is involved.
 """
@@ -116,8 +120,9 @@ def probe_fork(repo_path: Path, base_commit: str, work_root: Path,
                python: str, edits: list[dict], test_patch: str,
                fail_to_pass: list[str], pass_to_pass: list[str]) -> dict:
     """Run the full 4-probe battery for one fork. Returns the evidence dict."""
-    evidence: dict = {"diff_present": bool(edits)}
+    evidence: dict = {"diff_present": False, "noop": False}
     if not edits:
+        evidence["noop"] = True
         evidence["diff_scope"] = {"files_changed": [], "lines_added": 0,
                                   "lines_removed": 0}
         evidence["apply_error"] = "no edits extracted from worker output"
@@ -134,6 +139,12 @@ def probe_fork(repo_path: Path, base_commit: str, work_root: Path,
             return evidence
         evidence["diff"] = diff
         evidence["diff_scope"] = diff_stats(diff)
+        # No-op detection: edits that cancel out or replace snippets with
+        # themselves leave an empty git diff. Flag it explicitly so the
+        # judge scores the fork 0 instead of crediting pre-existing
+        # test passes to a patch that changed nothing.
+        evidence["noop"] = not diff.strip()
+        evidence["diff_present"] = not evidence["noop"]
         # Test patch goes on AFTER the model edits, so the recorded diff
         # is the model's own change only (test files excluded from P4).
         ok, msg = apply_patch(worktree, test_patch)
@@ -169,17 +180,46 @@ def probe_p3_live(repo_path: Path, base_commit: str, work_root: Path,
         remove_worktree(repo_path, worktree)
 
 
+def is_noop_evidence(evidence: dict) -> bool:
+    """True when the evidence shows an empty patch (a no-op fork).
+
+    Detected from explicit flags (noop / empty_patch), an explicitly
+    absent diff, an empty recorded diff, or an empty P4 diff scope.
+    Evidence that carries no diff information at all is not judged a
+    no-op here; the probe runner always records diff scope, so real
+    fork evidence is always covered.
+    """
+    if evidence.get("noop") or evidence.get("empty_patch"):
+        return True
+    if evidence.get("diff_present") is False:
+        return True
+    diff = evidence.get("diff")
+    if isinstance(diff, str) and not diff.strip():
+        return True
+    scope = evidence.get("diff_scope")
+    if isinstance(scope, dict) and scope:
+        if (not scope.get("files_changed")
+                and not scope.get("lines_added")
+                and not scope.get("lines_removed")):
+            return True
+    return False
+
+
 def score_evidence(evidence: dict) -> float:
     """Deterministic judge score from probe evidence only (0-100).
 
     100 = every FAIL_TO_PASS passes and no sampled PASS_TO_PASS regresses.
     Partial credit = fraction of FAIL_TO_PASS passing, halved if any
-    regression. 0 if the patch did not apply or the probe was not live.
-    The judge never reads patch text.
+    regression. 0 if the patch did not apply, the probe was not live, or
+    the patch is a no-op (empty diff — passing tests under it were
+    already passing unpatched, so it earns no credit). The judge never
+    reads patch text beyond whether the diff is empty.
     """
     p1 = evidence.get("p1", {})
     p2 = evidence.get("p2", {})
     if evidence.get("apply_error") or evidence.get("test_patch_error"):
+        return 0.0
+    if is_noop_evidence(evidence):
         return 0.0
     if not evidence.get("p3_live", True):
         return 0.0

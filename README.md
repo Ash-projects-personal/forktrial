@@ -5,8 +5,8 @@ Global Sprint, Dec 1–7, 2026). When several coding agents tackle the same
 GitHub issue, ForkTrial spawns one fork agent per fix strategy, runs the
 project's own tests against every fork in an isolated git worktree, and lets
 a deterministic evidence judge pick the winner — or abstain when no fork
-earns it. The judge never reads patch text, so a plausible-looking wrong
-patch cannot win on style.
+earns it. The judge never reads patch text beyond whether the diff is
+empty, so a plausible-looking wrong patch cannot win on style.
 
 ## How it works
 
@@ -19,17 +19,22 @@ patch cannot win on style.
    model cost). Edits apply by exact string replacement; a unified diff is
    produced by `git diff` afterwards. (An earlier version asked for unified
    diffs directly; every smoke-test diff came back corrupt, so the format
-   changed.)
+   changed.) The edit parser tolerates formatting drift around the format
+   (extra or missing code fences, bold labels, blank lines, CRLF) while
+   preserving the snippets themselves verbatim.
 3. **Probe runner** (no LLM): per fork, in an isolated worktree at the
    task's base commit, a 4-probe evidence battery —
    - P1: FAIL_TO_PASS tests with the patch applied
    - P2: PASS_TO_PASS sample (up to 10) with the patch applied
    - P3: live-probe check — the failing tests must fail WITHOUT the patch,
      or the probe is vacuous and the fork scores 0
-   - P4: diff scope (files/lines changed)
+   - P4: diff scope (files/lines changed); an empty diff marks a no-op
+     fork, which scores 0 — tests passing under it were already passing
+     unpatched
 4. **Evidence judge** (deterministic, no LLM): scores forks on probe evidence
-   only. A pick requires a perfect score: all failing tests pass, no
-   regression. Otherwise it abstains with "no evidence".
+   only. A pick requires a perfect score from a fork with a non-empty
+   diff: all failing tests pass, no regression. Otherwise it abstains
+   with "no evidence".
 
 ## Measured results
 
@@ -58,6 +63,12 @@ Pilot run, 2026-12-01 (8 tasks, 3 forks each, 24 forks):
   by rule; 2317 — best fork 87.5, matching the gold patch's own ceiling
   (one test hardcodes `https://httpbin.org/redirect/5` and cannot pass
   offline).
+- **Day-2 hardening (2026-12-02, no new model run):** the no-op penalty
+  and tolerant edit parser described above. Re-scoring the recorded pilot
+  evidence with the penalty changes exactly one fork score — the 1766
+  no-op fork, 83.3 → 0.0 — and no verdict or summary number (resolve rate
+  stays 0.25). Parser recovery on the 9 format-drift forks is not
+  re-measured; the parser is covered by unit tests instead.
 
 ## Run it yourself
 
@@ -105,7 +116,7 @@ environment.
 
 - `forktrial/` — orchestrator, planner/worker agents, probe runner, judge,
   FastAPI app, CLI
-- `tests/` — unit tests for the deterministic parts (13 tests, no model calls)
+- `tests/` — unit tests for the deterministic parts (22 tests, no model calls)
 - `experiments/pilot/` — frozen task rows (`tasks.json`), run records and
   spend log (`results.json`)
 - `paper/` — paper draft (`PAPER.md`, 6–8 page outline with results section)

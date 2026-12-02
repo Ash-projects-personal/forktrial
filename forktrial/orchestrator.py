@@ -26,7 +26,7 @@ from . import llm
 from .data import parse_test_list, select_files_at_revision
 from .httpbin_server import LocalHttpbin
 from .patches import parse_edits
-from .probes import probe_fork, probe_p3_live, score_evidence
+from .probes import is_noop_evidence, probe_fork, probe_p3_live, score_evidence
 
 PLANNER_SYSTEM = (
     "You are a senior Python engineer planning fixes for a real bug report. "
@@ -120,17 +120,32 @@ def run_worker(task: dict, strategy: str, repo_root: Path,
     return parse_edits(result.text), result.text, spend
 
 
+def _fork_passed(evidence: dict) -> bool:
+    """A fork counts as passing only at a perfect score with a real patch.
+
+    The no-op check is defense in depth: score_evidence already zeroes
+    empty-diff forks, but a stale or hand-built record must never let a
+    fork that changed nothing count as a fix.
+    """
+    return evidence.get("score", 0) >= 100.0 and not is_noop_evidence(evidence)
+
+
 def judge(fork_evidences: list[dict]) -> dict:
     """Deterministic evidence judge. Picks the highest scorer, or abstains.
 
-    A pick requires a perfect score (all FAIL_TO_PASS pass, no regression).
-    Ties go to the lowest fork index. Returns the verdict.
+    A pick requires a perfect score (all FAIL_TO_PASS pass, no regression)
+    from a fork with a non-empty diff. Ties go to the lowest fork index.
+    Returns the verdict.
     """
     best_idx, best_score = None, -1.0
     for i, ev in enumerate(fork_evidences):
+        if is_noop_evidence(ev):
+            continue
         score = ev.get("score", 0)
         if score > best_score:
             best_idx, best_score = i, score
+    if best_idx is None and fork_evidences:
+        best_score = 0.0  # every fork was a no-op
     if best_idx is None or best_score < 100.0:
         return {"decision": "abstain", "picked_fork": None,
                 "reason": "no fork passed all failing tests without regression",
@@ -197,26 +212,26 @@ def summarize(records: list[dict]) -> dict:
     resolved = 0
     for r in picked:
         ev = r["forks"][r["verdict"]["picked_fork"]]["evidence"]
-        if ev.get("score", 0) >= 100.0:
+        if _fork_passed(ev):
             resolved += 1
     # Judge pick accuracy: among tasks where any fork scored 100, did the
     # judge pick one? (The judge only picks at 100, so this is 1.0 unless
     # it abstained despite a passing fork — a real failure mode to catch.)
     any_pass = sum(
         1 for r in records
-        if any(f["evidence"].get("score", 0) >= 100.0 for f in r["forks"]))
+        if any(_fork_passed(f["evidence"]) for f in r["forks"]))
     correct_picks = sum(
         1 for r in records
         if r["verdict"]["decision"] == "pick"
-        and r["forks"][r["verdict"]["picked_fork"]]["evidence"].get("score", 0) >= 100.0)
+        and _fork_passed(r["forks"][r["verdict"]["picked_fork"]]["evidence"]))
     # Baselines from the same fork evidence (no extra model calls).
     first_fork_resolves = sum(
         1 for r in records
-        if r["forks"] and r["forks"][0]["evidence"].get("score", 0) >= 100.0)
+        if r["forks"] and _fork_passed(r["forks"][0]["evidence"]))
     random_expected = 0.0
     for r in records:
         passing = sum(1 for f in r["forks"]
-                      if f["evidence"].get("score", 0) >= 100.0)
+                      if _fork_passed(f["evidence"]))
         random_expected += passing / max(len(r["forks"]), 1)
     regressions = sum(
         1 for r in picked
@@ -226,7 +241,7 @@ def summarize(records: list[dict]) -> dict:
     correct_abstains = sum(
         1 for r in records
         if r["verdict"]["decision"] == "abstain"
-        and not any(f["evidence"].get("score", 0) >= 100.0 for f in r["forks"]))
+        and not any(_fork_passed(f["evidence"]) for f in r["forks"]))
     return {
         "n_tasks": n,
         "tasks_with_any_passing_fork": any_pass,
