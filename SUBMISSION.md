@@ -44,7 +44,7 @@ records ship with the code.
 ## Links (TO FILL)
 
 - Live deployment: [TO FILL — HF Spaces or Render URL once deployed]
-- Source code: [TO FILL — GitHub repo URL once pushed]
+- Source code: https://github.com/Ash-projects-personal/forktrial
 - Demo video: [TO FILL — Ash records; script in DEMO-SCRIPT.md]
 
 ## Built with
@@ -55,7 +55,7 @@ workers (OpenRouter), SWE-bench Verified, git worktrees, pytest.
 ## Submission checklist (Devpost requirements, verified Dec 1, 2026)
 
 - [ ] Live deployment link (deployment pending — see DEPLOYMENT-NOTE.md)
-- [ ] Source code link (repo creation/push pending — see DEPLOYMENT-NOTE.md)
+- [x] Source code link: https://github.com/Ash-projects-personal/forktrial (public, pushed 2026-12-03)
 - [ ] Technical walkthrough video (Ash records; script ready)
 - [x] Day-2 hardening (2026-12-02): no-op penalty (empty diff scores 0,
       judge never picks a no-op fork) and tolerant edit parser; unit

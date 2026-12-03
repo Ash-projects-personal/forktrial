@@ -1,4 +1,4 @@
-# Deployment + GitHub status (2026-12-01)
+# Deployment + GitHub status (updated 2026-12-03)
 
 ## Live deployment: NOT YET DEPLOYED — Ash-only gate
 
@@ -21,9 +21,9 @@ key; a live run needs `OPENROUTER_API_KEY` set as an env var on the host
 (the shared key's remaining balance is $0.53 — live runs should stay
 off by default or use a fresh key).
 
-## GitHub repo: NOT YET PUSHED
+## GitHub repo: PUSHED 2026-12-03
 
-Local git repo is initialized at `~/workspace/hackathons/zyrelyx/` with all
-source files staged. The remote repo does not exist yet. The parent run /
-github-daily-sync should create `Ash-projects-personal/forktrial` (public,
-MIT) and push. No push was attempted from this run.
+Public repo: https://github.com/Ash-projects-personal/forktrial
+Created empty (no README/license init), local commits pushed to main
+(36fcca8, e00da45, plus this note). Verified via GitHub search +
+list_commits: public, default branch main.
