@@ -1,9 +1,8 @@
 """ForkTrial web app (FastAPI).
 
 Serves the fork-tree UI and the recorded pilot runs. No API key is needed
-to browse recorded runs. A live run needs OPENROUTER_API_KEY set in the
-environment; without it the /api/run endpoint returns a clear 503 instead
-of failing silently.
+to browse recorded runs, and this web app starts no live runs; live runs
+go through the CLI (forktrial.cli) with OPENROUTER_API_KEY set.
 """
 
 from __future__ import annotations
@@ -14,7 +13,6 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
-from fastapi.staticfiles import StaticFiles
 
 BASE = Path(__file__).resolve().parent.parent
 RESULTS = BASE / "experiments" / "pilot" / "results.json"

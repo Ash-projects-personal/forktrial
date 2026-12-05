@@ -38,7 +38,12 @@ def task_view(instance_id: str) -> str:
     lines = [f"## {instance_id}", "", f"Verdict: `{json.dumps(r.get('verdict'))}`", ""]
     for i, fork in enumerate(r.get("forks", []), 1):
         ev = fork.get("evidence") or {}
-        lines.append(f"### Fork {i} — evidence score {ev.get('score')}")
+        scope = ev.get("diff_scope") or {}
+        # Day-2 no-op penalty (README.md): an empty-scope fork scores 0.
+        # The recorded pilot predates it (1766 fork 3 shows 83.3 raw), so
+        # apply the documented re-score here; no verdict/summary changes.
+        score = 0.0 if not scope.get("files_changed") else ev.get("score")
+        lines.append(f"### Fork {i} — evidence score {score}")
         lines.append(f"- Strategy: {str(fork.get('strategy', ''))[:300]}")
         lines.append(f"- Diff present: {ev.get('diff_present')}; "
                      f"scope: {ev.get('diff_scope')}")

@@ -23,14 +23,21 @@ winner — or abstains when nothing earns it. The judge never reads the patch."
 
 ## 0:50–1:50 — Live demo (on the deployed app)
 
-1. Open the deployed app. Show the pilot summary table: [READ THE NUMBERS
-   OFF experiments/pilot/results.json — judge pick accuracy, resolve rate
-   vs the first-fork and random baselines, total spend].
-2. Open one task where the judge picked correctly. Point at the fork table:
-   three strategies, three scores, the winner's failing tests all green.
-3. Open one task where the judge abstained. Say why: no fork passed all
-   failing tests, so it refused to guess — "that refusal is the feature."
-4. Show the verdict receipt JSON for one run (evidence per probe).
+1. Open the deployed app. Read the pilot summary off the page (source:
+   experiments/pilot/results.json): judge pick accuracy 1.0 (2/2 picks),
+   abstention correctness 1.0 (6/6), resolve rate 0.25 vs first-fork
+   0.125 and random-pick 0.125, oracle ceiling 0.25, zero regressions
+   among picks, pilot spend $0.12219, mean wall 84.3 s per task.
+2. Open psf__requests-1142 (judge picked fork 2, score 100). Point at the
+   fork table: three strategies, three scores, the winner's failing
+   tests all green.
+3. Open psf__requests-1766 (judge abstained, best real score 83.3; the
+   empty-diff fork scores 0 under the no-op penalty). Say why: no fork
+   passed all failing tests, so it refused to guess — "that refusal is
+   the feature."
+4. Show the verdict line / receipt JSON for one run (evidence per probe).
+   On the Gradio Space it is the Verdict line at the top of the task
+   view; on Render it is /api/runs/psf__requests-1142.
 
 ## 1:50–2:30 — Why it matters
 

@@ -102,15 +102,20 @@ uv pip install --python .venv-test39/bin/python \
 ```
 
 Browse the recorded pilot runs at http://localhost:8000. No API key is
-needed to view recorded runs. A live run needs `OPENROUTER_API_KEY` in the
-environment.
+needed to view recorded runs. The web app starts no live runs; live runs
+go through the CLI with `OPENROUTER_API_KEY` in the environment.
 
 ## Deploy (free tier)
 
-- **Hugging Face Spaces** (Docker SDK): point a Space at this repo; it
-  serves on port 7860. Needs the owner's Hugging Face login.
-- **Render free tier**: `render.yaml` is included; deploy from the repo.
-  Needs the owner's Render login. No card is entered at any step.
+- **Hugging Face Spaces** (Gradio SDK, free): create a Gradio Space and
+  upload the four files in `hf-space/` (`README.md`, `app.py`,
+  `requirements.txt`, `results.json`). Docker Spaces are paid-only, so do
+  not pick the Docker SDK. Needs the owner's Hugging Face login.
+- **Render free tier** (fallback): `render.yaml` is included (Docker,
+  free plan, branch `main`, health check `/api/health`); the Dockerfile
+  binds `$PORT` when the host sets it, else 7860. Needs the owner's
+  Render login. No card is entered at any step, and no API key is set:
+  both hosts serve recorded runs only.
 
 ## Project layout
 

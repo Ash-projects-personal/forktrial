@@ -1,29 +1,48 @@
-# Deployment + GitHub status (updated 2026-12-03)
+# Deployment + GitHub status (updated 2026-12-04)
 
 ## Live deployment: NOT YET DEPLOYED — Ash-only gate
 
-The app is deploy-ready (Dockerfile serves on port 7860; `render.yaml`
-included for Render free tier), but both free-tier hosts need the owner's
-account login, which no agent can complete:
+Deadline: Dec 6, 2026, 11:00 PM CST (SUBMISSION.md). Both hosts serve the
+recorded pilot runs only; no API key is set on either host and no card is
+entered at any step. Docker Spaces on Hugging Face are paid-only, so the
+free path is the Gradio Space in `hf-space/`.
 
-- **Hugging Face Spaces** (preferred): Ash's account is `ashishrs`
-  (pre-existing, linked to his UNT org). Creating the Space needs his
-  Hugging Face login in the browser. No token or password is available to
-  this run, and none was requested.
-- **Render free tier** (fallback): Ash already has a Render account (Pact
-  runs there). Deploying a second service needs his Render login in the
-  browser.
+### Option A (preferred): Hugging Face Gradio Space — Ash login, ~10 min
 
-What the parent run should do: dispatch a browser task (Ash's logged-in
-browser) to create the Space / Render service from this repo, free tier
-only, no card at any step. The app serves recorded pilot runs with no API
-key; a live run needs `OPENROUTER_API_KEY` set as an env var on the host
-(the shared key's remaining balance is $0.53 — live runs should stay
-off by default or use a fresh key).
+1. Sign in at huggingface.co as `ashishrs` (account per the Dec 3 note).
+2. New Space: name `forktrial`, SDK **Gradio** (not Docker), hardware
+   **CPU basic / free**, public.
+3. Upload the four files from `hf-space/`: `README.md`, `app.py`,
+   `requirements.txt`, `results.json` (drag-and-drop in the Space's
+   Files tab, or "Add file > Upload files").
+4. Wait for the build to finish, open the Space, confirm the summary
+   shows pick accuracy 1.0 / resolve rate 0.25 (hf-space/README.md) and
+   the task picker loads. Copy the Space URL.
+5. Paste that URL into SUBMISSION.md "Live deployment" and the Devpost
+   form. If Hugging Face asks for a card or paid hardware at any step,
+   stop and use Option B.
+
+### Option B (fallback): Render free tier — Ash login, ~10-15 min
+
+1. Sign in at render.com (Ash already has an account; Pact runs there).
+2. New > Blueprint (or Web Service) from the public repo
+   https://github.com/Ash-projects-personal/forktrial, branch `main`.
+   `render.yaml` sets Docker runtime, free plan, health check
+   `/api/health`; the Dockerfile binds `$PORT` (else 7860).
+3. Deploy, wait for `/api/health` to return ok, open the service URL,
+   confirm the pilot summary loads. Copy the URL into SUBMISSION.md
+   and the Devpost form. Free tier sleeps when idle; open it once right
+   before recording the demo so it is awake on camera.
+
+Note: config fixes made 2026-12-04 (Dockerfile `$PORT`,
+render.yaml runtime/branch, hf-space no-op display score, doc fixes)
+were pushed to GitHub `main` on 2026-12-04 by the daily sync, so
+Option B builds the fixed tree. Option A uploads `hf-space/` files
+directly either way.
 
 ## GitHub repo: PUSHED 2026-12-03
 
 Public repo: https://github.com/Ash-projects-personal/forktrial
-Created empty (no README/license init), local commits pushed to main
-(36fcca8, e00da45, plus this note). Verified via GitHub search +
-list_commits: public, default branch main.
+Local `master` tracks `origin/main`; HEAD bd0359b (Dec 3, Gradio Space
+viewer) matched the watcher report on Dec 4. Verified locally with
+`git status` / `git log`; no push was made in the Dec 4 prep run.

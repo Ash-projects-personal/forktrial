@@ -22,7 +22,7 @@ deserves to survive. Today that decision is made by reading diffs or asking
 an LLM judge for its opinion, and both fail the same way: the judge rewards
 the patch that looks right.
 
-ForkTrial is a deployed multi-agent system that fixes that. A planner agent
+ForkTrial is a multi-agent system that fixes that. A planner agent
 splits a real GitHub issue into three distinct fix strategies. Three fork
 agents each write a patch for one strategy. A probe runner executes the
 project's own tests against every fork in an isolated git worktree — failing
@@ -62,6 +62,6 @@ workers (OpenRouter), SWE-bench Verified, git worktrees, pytest.
       tests 22/22 passing, no model spend. Re-scoring the recorded pilot
       evidence changed one fork score (1766 no-op, 83.3 → 0.0) and no
       verdict or summary number
-- [ ] All core code written during the Dec 1–7 sprint window (yes — this repo
+- [x] All core code written during the Dec 1–7 sprint window (yes — this repo
       was created Dec 1, 2026; third-party components credited in README)
-- [ ] Solo entry, registered Nov 30 on Devpost
+- [x] Solo entry, registered Nov 30 on Devpost (confirm on the Devpost form)
