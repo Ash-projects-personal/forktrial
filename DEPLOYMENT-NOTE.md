@@ -1,8 +1,8 @@
-# Deployment + GitHub status (updated 2026-12-04)
+# Deployment + GitHub status (updated 2026-12-06)
 
 ## Live deployment: NOT YET DEPLOYED — Ash-only gate
 
-Deadline: Dec 6, 2026, 11:00 PM CST (SUBMISSION.md). Both hosts serve the
+Deadline: Dec 31, 2026, 10:15 AM EST (extended; SUBMISSION.md). Both hosts serve the
 recorded pilot runs only; no API key is set on either host and no card is
 entered at any step. Docker Spaces on Hugging Face are paid-only, so the
 free path is the Gradio Space in `hf-space/`.
@@ -43,6 +43,6 @@ directly either way.
 ## GitHub repo: PUSHED 2026-12-03
 
 Public repo: https://github.com/Ash-projects-personal/forktrial
-Local `master` tracks `origin/main`; HEAD bd0359b (Dec 3, Gradio Space
-viewer) matched the watcher report on Dec 4. Verified locally with
+Local `master` tracks `origin/main`; HEAD 0a320ef (Dec 5, deployment fixes) verified Dec 6; tree clean,
+up to date with origin/main. Verified locally with
 `git status` / `git log`; no push was made in the Dec 4 prep run.

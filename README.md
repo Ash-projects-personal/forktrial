@@ -1,7 +1,7 @@
 # ForkTrial — let the tests pick the winner when coding agents disagree
 
 A multi-agent orchestrator for the Zyrelyx Global AI Hackathon (Round 1 Open
-Global Sprint, Dec 1–7, 2026). When several coding agents tackle the same
+Global Sprint, Dec 1–31, 2026, extended). When several coding agents tackle the same
 GitHub issue, ForkTrial spawns one fork agent per fix strategy, runs the
 project's own tests against every fork in an isolated git worktree, and lets
 a deterministic evidence judge pick the winner — or abstain when no fork

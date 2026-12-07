@@ -1,7 +1,7 @@
 # Devpost submission draft — Zyrelyx Global AI Hackathon (DO NOT SUBMIT YET)
 
-Submission happens after the parent review. Deadline: Dec 6, 2026, 11:00 PM
-CST (Dec 7, 10:30 AM IST). Manage page:
+Submission happens after the parent review. Deadline: Dec 31, 2026, 10:15 AM EST (extended from Dec 7;
+verified on the official Devpost page Dec 6, 2026). Manage page:
 https://devpost.com/submit-to/32231-zyrelyx-global-ai-hackathon/manage/submissions
 
 ## Title
@@ -62,6 +62,6 @@ workers (OpenRouter), SWE-bench Verified, git worktrees, pytest.
       tests 22/22 passing, no model spend. Re-scoring the recorded pilot
       evidence changed one fork score (1766 no-op, 83.3 → 0.0) and no
       verdict or summary number
-- [x] All core code written during the Dec 1–7 sprint window (yes — this repo
+- [x] All core code written during the Dec 1–31 sprint window (extended) (yes — this repo
       was created Dec 1, 2026; third-party components credited in README)
 - [x] Solo entry, registered Nov 30 on Devpost (confirm on the Devpost form)
